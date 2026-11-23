@@ -316,6 +316,14 @@ fn window_of(pid: u32) -> Option<HWND> {
     find.best
 }
 
+/// Whether the window is a Roblox player's game window (opened by Quackblox or not): the main
+/// window of a RobloxPlayerBeta, so its crash reporter's dialogs do not count (autoclick.rs).
+pub fn is_game_window(win: HWND) -> bool {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(win, Some(&mut pid)) };
+    pid != 0 && player_pids().contains(&pid) && window_of(pid) == Some(win)
+}
+
 /// Every Roblox player process running, opened by Quackblox or not.
 fn player_pids() -> Vec<u32> {
     player_procs().into_iter().map(|(pid, _)| pid).collect()
@@ -575,6 +583,14 @@ impl Clients {
         }
         drop(list);
         self.last_games.lock().unwrap().get(account).cloned()
+    }
+
+    /// The place a client's window was opened in (its start place: a teleport inside the game
+    /// does not change it). None for a window Quackblox did not open.
+    pub fn place_of(&self, window: isize) -> Option<u64> {
+        let list = self.list.lock().unwrap();
+        let c = list.iter().find(|c| c.hwnd == Some(window))?;
+        crate::roblox::parse_game(&c.game).map(|p| p.place_id)
     }
 
     pub fn eco_on(&self, account: &str) -> bool {

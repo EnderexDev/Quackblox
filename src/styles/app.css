@@ -1539,3 +1539,85 @@
 .error-text {
   color: var(--danger, #f87171);
 }
+
+/* ---- Auto clicker (AutoClick.tsx) ---- */
+
+.ac-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.ac-state .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.ac-state.clicking .dot {
+  background: var(--green);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 22%, transparent);
+  animation: pulse 0.8s ease-in-out infinite;
+}
+
+.ac-state.paused .dot {
+  background: var(--accent-2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-2) 22%, transparent);
+}
+
+.ac-modes {
+  display: flex;
+  gap: 2px;
+  height: 30px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+
+.ac-modes button {
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ac-modes button:hover:not(.on) {
+  color: var(--text);
+}
+
+.ac-modes button.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ac-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.ac-interval {
+  width: 90px;
+}
+
+.ac-name {
+  flex: 1;
+  min-width: 160px;
+}
+
+.key-field {
+  min-width: 70px;
+}
+
+.ac-down svg {
+  transform: rotate(180deg);
+}
