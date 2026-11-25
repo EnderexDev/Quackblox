@@ -32,6 +32,7 @@ import { errorNames } from "./errorCodes";
 import { OrganizeBlock, type Person } from "./components/Organize";
 import { Palette, type Command } from "./components/Palette";
 import { ExtrasBlock, print, ScreensSheet } from "./components/Screens";
+import { AutoClickBlock } from "./components/AutoClick";
 
 const NO_CLIENTS: Clients = { clients: [], eco: [], rejoin: [], others: 0 };
 type VigiaSettings = Pick<Settings, "alertWindows" | "alertDiscord" | "discordWebhook" | "loginCheck">;
@@ -724,6 +725,7 @@ export default function App() {
             onPlayGroup={playGroup}
             onRunProfile={runProfile}
           />
+          <AutoClickBlock game={game} recents={recents} />
           <VigiaBlock settings={vigia} saving={savingSettings} onSave={saveSettings} />
           <ExtrasBlock phone={extras.phone} richPresence={extras.richPresence} saving={savingSettings} onSave={saveSettings} />
           <StatsBlock accounts={accounts} appUser={appUser} />

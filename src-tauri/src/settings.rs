@@ -114,7 +114,7 @@ pub fn settings_set(app: AppHandle, mut settings: Settings) -> Result<Settings, 
     AUTO_CLOSE.store(settings.auto_close, Ordering::Relaxed);
     ENGLISH.store(settings.language == "en", Ordering::Relaxed);
     if HOTKEYS.swap(settings.hotkeys, Ordering::Relaxed) != settings.hotkeys {
-        crate::hotkeys::set(settings.hotkeys);
+        crate::hotkeys::reload();
     }
     *CURRENT.lock().unwrap() = Some(settings);
     crate::desktop::retranslate(&app);

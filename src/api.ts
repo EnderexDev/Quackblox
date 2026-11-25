@@ -70,6 +70,13 @@ export type Profile = { id: string; name: string; game: Game; accounts: string[]
 export type Slot = { id: string; profile: string; minute: number; days: number[]; on: boolean; last: string };
 export type Lists = { groups: Group[]; profiles: Profile[]; schedule: Slot[] };
 
+/** The auto clicker (autoclick.rs). A point is a fraction (0 to 1) of the game area. `placeId`: the game the set is for. */
+export type ClickPoint = { x: number; y: number };
+export type ClickSet = { id: string; name: string; placeId: number | null; points: ClickPoint[] };
+export type AutoClickConfig = { toggleKey: string; recordKey: string; intervalMs: number; mode: "single" | "points"; active: string | null; sets: ClickSet[]; rev: number };
+/** `reason` while on and not clicking: "notRoblox", "outside", "noPoints", "otherGame" or "blocked". */
+export type AutoClickStatus = { on: boolean; clicking: boolean; reason: string | null };
+
 export const api = {
   multiStatus: () => invoke<{ active: boolean; stuck: boolean; closed: number }>("multi_status"),
   closeRobloxNow: () => invoke<void>("multi_close_now"),
@@ -126,6 +133,13 @@ export const api = {
   /** Shows a print in its folder (only files in Pictures\Quackblox). */
   reveal: (path: string) => invoke<void>("capture_reveal", { path }),
   richPresenceAvailable: () => invoke<boolean>("rich_presence_available"),
+  autoClick: () => invoke<{ config: AutoClickConfig; status: AutoClickStatus }>("autoclick_get"),
+  /** The whole config; the keys come back written the same way each time ("Ctrl+Shift+F6").
+   * Fails with "stale" when `rev` is older than the saved one (a point recorded meanwhile). */
+  setAutoClick: (config: AutoClickConfig) => invoke<AutoClickConfig>("autoclick_set", { config }),
+  toggleAutoClick: (on: boolean) => invoke<void>("autoclick_toggle", { on }),
+  /** While the window waits for a new key, the auto clicker's hotkeys are let go. */
+  captureAutoClick: (on: boolean) => invoke<void>("autoclick_capture", { on }),
   startup: () => invoke<boolean>("startup_get"),
   setStartup: (on: boolean) => invoke<boolean>("startup_set", { on }),
 };
@@ -149,4 +163,10 @@ export const on = {
   accountsChanged: (f: () => void) => listen("accounts-changed", () => f()),
   /** The hotkeys another program already holds, as "Ctrl+Shift+1, Ctrl+Shift+2". */
   hotkeysFailed: (f: (keys: string) => void) => listen<string>("hotkeys-failed", (e) => f(e.payload)),
+  /** Only when it changes: off, clicking, or paused with why. */
+  autoClick: (f: (s: AutoClickStatus) => void) => listen<AutoClickStatus>("autoclick", (e) => f(e.payload)),
+  /** A point recorded by its hotkey. */
+  autoClickConfig: (f: (c: AutoClickConfig) => void) => listen<AutoClickConfig>("autoclick-config", (e) => f(e.payload)),
+  /** The record hotkey pressed with no Roblox game under the cursor. */
+  autoClickRecordFailed: (f: () => void) => listen("autoclick-record-failed", () => f()),
 };

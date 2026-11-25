@@ -7,6 +7,7 @@ macro_rules! tr {
 }
 
 mod accounts;
+mod autoclick;
 mod app_account;
 mod capture;
 mod clients;
@@ -47,6 +48,7 @@ pub fn run() {
             settings::load(app.handle());
             multi::start(app.handle().clone());
             clients::start(app.handle());
+            autoclick::start(app.handle().clone());
             hotkeys::start(app.handle().clone());
             vigia::start(app.handle().clone());
             organize::start(app.handle().clone());
@@ -104,6 +106,10 @@ pub fn run() {
             phone::phone_new_key,
             phone::phone_games,
             settings::rich_presence_available,
+            autoclick::autoclick_get,
+            autoclick::autoclick_set,
+            autoclick::autoclick_toggle,
+            autoclick::autoclick_capture,
         ])
         .run(context)
         .expect("error while running tauri application");
