@@ -209,9 +209,79 @@ impl Tail {
     }
 }
 
+/// A client started in Roblox's tray, read as its log grows. Measured 28/11/26 on 0.748: such a
+/// client writes "AppState/TrayMode" in its user agent on line 4 (13 of 13 tray starts, none of
+/// 25 other player logs) and "Tray: the remote source is legitimate" once a link hands it a game.
+/// While Quackblox holds the multi's lock it waits for that lock, and since 27/11/26 it gives up
+/// after 120 s with "Roblox has timed out. Try restarting." and closes, the game it took included.
+pub struct TrayLog {
+    pub path: PathBuf,
+    /// The UTC start in its name, as Unix seconds.
+    pub start: u64,
+    offset: u64,
+    /// Read from its first lines: None until they are there.
+    pub tray: Option<bool>,
+    /// A link handed it a game: it is a client on screen now.
+    pub handed: bool,
+}
+
+impl TrayLog {
+    pub fn new(path: PathBuf, start: u64) -> Self {
+        TrayLog { path, start, offset: 0, tray: None, handed: false }
+    }
+
+    /// Reads what was appended since the last call.
+    pub fn read(&mut self) {
+        use std::io::{Read, Seek, SeekFrom};
+        let Ok(mut f) = std::fs::File::open(&self.path) else { return };
+        if f.seek(SeekFrom::Start(self.offset)).is_err() {
+            return;
+        }
+        let mut bytes = vec![];
+        if f.take(4 << 20).read_to_end(&mut bytes).is_err() {
+            return;
+        }
+        let Some(end) = bytes.iter().rposition(|&b| b == b'\n') else { return };
+        self.offset += end as u64 + 1;
+        self.feed(&String::from_utf8_lossy(&bytes[..end]));
+    }
+
+    fn feed(&mut self, text: &str) {
+        for (i, line) in text.lines().enumerate() {
+            if self.tray.is_none() {
+                if line.contains("AppState/TrayMode") {
+                    self.tray = Some(true);
+                } else if line.contains("userAgent:") || i >= 40 {
+                    // The user agent of a client opened any other way, or no marker in the head.
+                    self.tray = Some(false);
+                }
+            }
+            if line.contains("Tray: the remote source is legitimate") {
+                self.handed = true;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_a_tray_start_from_its_log() {
+        let feed = |text: &str| {
+            let mut t = TrayLog::new(PathBuf::new(), 0);
+            t.feed(text);
+            (t.tray, t.handed)
+        };
+        let ua = |state: &str| format!("x Warning [FLog::RobloxStarterNetworkStarterModule] userAgent: Roblox/WinInetRobloxApp/0.748.0.7481526 (GlobalDist; RobloxDirectDownload){state}\n");
+        let waiting = "x Info [FLog::WndProcessCheck] waitForNewPlayerProcess new waiting for mutex result is 0X000102\n";
+        assert_eq!(feed(&format!("a\nb\nc\n{}{waiting}", ua(" AppState/TrayMode"))), (Some(true), false));
+        assert_eq!(feed(&format!("{}x Info [FLog::Systray] Tray: the remote source is legitimate\n", ua(" AppState/TrayMode"))), (Some(true), true));
+        // A client the site opens straight, and a log whose head is not there yet.
+        assert_eq!(feed(&ua("")), (Some(false), false));
+        assert_eq!(feed("a\nb\n"), (None, false));
+    }
 
     #[test]
     fn reads_the_start_from_the_name() {
@@ -324,6 +394,34 @@ x ! Joining game '5cdd7bda-9174-447f-97f1-e4ef40c6d8c0' place 1 at a
         let mut closed = Tail::new(dir.join("0.745.0.7451137_20261028T191420Z_Player_C5015_last.log"));
         closed.read();
         assert_eq!((closed.joined, closed.reason, closed.lost), (Some(1818), Some(285), false));
+    }
+
+    /// On this PC's real logs (0.748, 26 to 28/11/26): every tray start reads as one, and none of
+    /// the clients opened another way does.
+    #[test]
+    #[ignore]
+    fn tells_real_tray_starts() {
+        let (mut tray, mut other) = (0, 0);
+        for e in std::fs::read_dir(dir().unwrap()).unwrap().flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !name.contains("_Player_") || name.contains("CrashHandler") || !name.starts_with("0.748") {
+                continue;
+            }
+            let mut t = TrayLog::new(e.path(), 0);
+            // 4 MB a read, as each 5 s pass does while the client runs.
+            loop {
+                let before = t.offset;
+                t.read();
+                if t.offset == before {
+                    break;
+                }
+            }
+            let text = read(&e.path());
+            assert_eq!(t.tray, Some(text.contains("AppState/TrayMode")), "{name}");
+            assert_eq!(t.handed, text.contains("remote source is legitimate"), "{name}");
+            if t.tray == Some(true) { tray += 1 } else { other += 1 }
+        }
+        assert!(tray >= 13 && other >= 25, "{tray} tray, {other} other");
     }
 
     /// On this PC's real logs (0.747): the client knocked out at 12/11/26 02:17:28Z when the same

@@ -7,6 +7,9 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+### Fixed
+- The Windows warning "Roblox has timed out. Try restarting." and the game that closed with it about two minutes in: while the multi holds Roblox's lock, Quackblox now ends the Roblox that waits in the tray within seconds, so the next game opens in a client of its own instead of in that one.
+
 ## [0.8.10] - 2026-11-12
 
 ### Changed
