@@ -7,6 +7,9 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+### Fixed
+- "Roblox has timed out. Try restarting." could still close a game when the site handed it to the Roblox waiting in the tray within its first seconds. Quackblox now looks every second instead of every 5, and when the game got there first anyway, it closes that Roblox right after it joins and opens the same server again with the same account (when it is one Quackblox can open and the server is not private).
+
 ## [0.8.11] - 2026-11-28
 
 ### Fixed

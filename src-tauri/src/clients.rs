@@ -935,7 +935,6 @@ pub fn start(app: &AppHandle) {
         crate::audio::init_thread();
         let mut muted_at = Instant::now() - MUTE_EVERY;
         let mut swept_at = Instant::now();
-        let mut trays_at = Instant::now();
         loop {
             std::thread::sleep(Duration::from_secs(1));
             let clients = app.state::<Clients>();
@@ -1158,11 +1157,10 @@ pub fn start(app: &AppHandle) {
                     });
                 }
             }
-            if trays_at.elapsed() >= TRAY_SWEEP {
-                trays_at = Instant::now();
-                if crate::multi::active() {
-                    end_waiting_trays(&clients);
-                }
+            // Every pass (1 s): a link can hand a fresh tray client a game 3.3 s after it starts
+            // (02/12/26), which a 5 s look missed.
+            if crate::multi::active() {
+                end_waiting_trays(&app, &clients);
             }
             if !sound.is_empty() && muted_at.elapsed() >= MUTE_EVERY {
                 muted_at = Instant::now();
@@ -1257,28 +1255,33 @@ fn close_strays_taken(clients: &Clients, players: &HashMap<u32, HWND>) {
 }
 
 /// How long a tray client's log is let run before it is ended: its first lines are written by then.
-const TRAY_START_AGE: u64 = 3;
-
-/// While Quackblox holds the multi's lock, ends every Roblox client started in the tray that no
-/// link handed a game yet, with or without a game on screen. It waits for the lock Quackblox
-/// never lets go and closes after 120 s with Windows' "Roblox has timed out. Try restarting."
-/// (28/11/26, logs.rs TrayLog), taking the game a link gave it in the meantime. Without it, the
-/// next link opens a client of its own. Its log has no pid: its process is the one player with no
-/// window that started up to 10 s before the log did, and with two such players nothing is ended.
-/// Only the logs directory is read every pass; the process list only for a tray log still waiting.
-fn end_waiting_trays(clients: &Clients) {
+/// While Quackblox holds the multi's lock, a Roblox client started in the tray waits for that lock
+/// and closes after 120 s with Windows' "Roblox has timed out. Try restarting." (28/11/26,
+/// logs.rs TrayLog), the game a link handed it included. Looked at every second:
+/// - with no game yet, it is ended: the next link then opens a client of its own (measured
+///   28/11/26). A link hands it the game at the earliest 2.7 s after the click (02/12/26: tray
+///   born 0.55 s before the click, game 3.27 s after its start), so a 1 s look gets there first.
+/// - with a game already (the race lost), it dies at 120 s anyway. When it joined a public server
+///   as an account Quackblox can open, it is ended right after the join and that account opens
+///   the same server again: seconds lost instead of the game at two minutes. Otherwise it is left
+///   alone, with a line in ends.log. Giving it the lock instead was ruled out: a client that
+///   takes the lock lets the next link close it (no multi), and the lock it leaves behind closes
+///   the clients one by one (Memória, 05/11/26).
+/// Its log has no pid: its process is the one player not opened by Quackblox that started up to
+/// 10 s before the log did, and with two such players nothing is ended. Only the logs directory
+/// is read every pass; the process list only for a tray log Quackblox has to act on.
+fn end_waiting_trays(app: &AppHandle, clients: &Clients) {
     let mut trays = clients.trays.lock().unwrap();
     let logs = crate::logs::recent(Duration::from_secs(10));
     trays.retain(|path, _| logs.iter().any(|(p, _)| p == path));
-    let now = unix(now_filetime());
     let mut due = vec![];
     for (path, start) in logs {
         let t = trays.entry(path.clone()).or_insert_with(|| crate::logs::TrayLog::new(path, start));
-        if t.tray == Some(false) || t.handed {
+        if t.tray == Some(false) || t.done {
             continue;
         }
         t.read();
-        if t.tray == Some(true) && !t.handed && now >= t.start + TRAY_START_AGE {
+        if t.tray == Some(true) && (!t.handed || t.joined_as.is_some()) {
             due.push(t.path.clone());
         }
     }
@@ -1291,30 +1294,70 @@ fn end_waiting_trays(clients: &Clients) {
         let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok().map(Proc)?;
         times(h.0).map(|(c, _)| unix(c))
     };
-    let idle: Vec<(u32, u64)> = player_pids()
+    let others: Vec<(u32, u64)> = player_pids()
         .into_iter()
-        .filter(|&p| !ours.contains(&p) && session.is_some() && session_of(p) == session && window_of(p).is_none())
+        .filter(|&p| !ours.contains(&p) && session.is_some() && session_of(p) == session)
         .filter_map(|p| Some((p, created(p)?)))
         .collect();
+    let now = unix(now_filetime());
     for path in due {
         let Some(t) = trays.get_mut(&path) else { continue };
-        let near: Vec<u32> = idle.iter().filter(|&&(_, c)| c + 10 >= t.start && c <= t.start + 1).map(|&(p, _)| p).collect();
+        let near: Vec<u32> = others.iter().filter(|&&(_, c)| c + 10 >= t.start && c <= t.start + 1).map(|&(p, _)| p).collect();
         let [pid] = near.as_slice() else {
             eprintln!("clients: a tray client waits for the lock, but its process is not certain ({near:?})");
             continue;
         };
+        let pid = *pid;
+        let age = now.saturating_sub(t.start);
         // Read once more right before: a link may have handed it a game a moment ago.
         t.read();
-        if t.handed || window_of(*pid).is_some() {
+        if !t.handed {
+            if window_of(pid).is_some() {
+                continue;
+            }
+            let ended = terminate(pid);
+            t.done = true;
+            crate::ends::note(&format!("pid {pid}: Roblox da bandeja esperando a trava do multi (fecharia sozinho em 120 s com o aviso do Windows); aberto há {age} s, fechou: {ended}"));
             continue;
         }
-        let Ok(h) = (unsafe { OpenProcess(PROCESS_TERMINATE, false, *pid) }).map(Proc) else { continue };
-        let ended = unsafe { TerminateProcess(h.0, 0) }.is_ok();
-        // Marked handed so it is never looked at again, ended or not.
-        t.handed = true;
-        let age = now.saturating_sub(t.start);
-        crate::ends::note(&format!("pid {pid}: Roblox da bandeja esperando a trava do multi (fecharia sozinho em 120 s com o aviso do Windows); aberto há {age} s, fechou: {ended}"));
+        let (Some((job, place)), Some((user, private))) = (t.joined.clone(), t.joined_as) else { continue };
+        t.done = true;
+        let account = crate::accounts::saved_key(app, user).or_else(|| crate::accounts::app_user_cached().filter(|u| u.id == user).map(|_| "app".to_string()));
+        let Some(account) = account.filter(|_| !private) else {
+            let why = if private { "servidor privado" } else { "conta que o Quackblox não tem" };
+            crate::ends::note(&format!("pid {pid}: Roblox da bandeja recebeu um jogo antes de ser fechado; não reabro ({why}), ele deve fechar sozinho aos 120 s; aberto há {age} s"));
+            continue;
+        };
+        if !terminate(pid) {
+            crate::ends::note(&format!("pid {pid}: Roblox da bandeja recebeu um jogo antes de ser fechado; não consegui fechar, ele deve fechar sozinho aos 120 s"));
+            continue;
+        }
+        crate::ends::note(&format!("pid {pid}: Roblox da bandeja recebeu um jogo antes de ser fechado (fecharia sozinho em 120 s com o jogo); fechado e reaberto no mesmo servidor {job}; aberto há {age} s"));
+        let game = same_server(place, &job);
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = crate::accounts::play(app.clone(), account, game).await {
+                let text = tr!("O Roblox da bandeja ia fechar com o jogo; não consegui reabrir: {e}", "The tray Roblox was about to close with the game; couldn't reopen it: {e}");
+                crate::phone::notice(text.clone());
+                crate::vigia::alert(&app, &text);
+            }
+        });
     }
+}
+
+/// The game input that opens this server of this place again.
+fn same_server(place: u64, job: &str) -> String {
+    format!("https://www.roblox.com/games/start?placeId={place}&gameInstanceId={job}")
+}
+
+/// Ends a process and waits up to 3 s for it to be gone: the next client must not find it.
+fn terminate(pid: u32) -> bool {
+    let Ok(h) = (unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) }).map(Proc) else { return false };
+    if unsafe { TerminateProcess(h.0, 0) }.is_err() {
+        return false;
+    }
+    let _ = unsafe { WaitForSingleObject(h.0, 3000) };
+    true
 }
 
 /// Roblox player windows open that Quackblox did not open.
@@ -1607,6 +1650,12 @@ fn frame(win: HWND) -> (i32, i32, i32, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reopens_the_same_server() {
+        let p = crate::roblox::parse_game(&same_server(119925538689885, "3b28dbfa-1cd9-42d7-b549-8606135ce658")).expect("a game");
+        assert_eq!((p.place_id, p.job_id.as_deref(), p.link_code), (119925538689885, Some("3b28dbfa-1cd9-42d7-b549-8606135ce658"), None));
+    }
 
     /// With Roblox open: the one look at the windows finds the players and windows the process
     /// list found, and costs less. cargo test shown_players -- --ignored --nocapture

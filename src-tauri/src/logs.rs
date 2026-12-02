@@ -223,11 +223,20 @@ pub struct TrayLog {
     pub tray: Option<bool>,
     /// A link handed it a game: it is a client on screen now.
     pub handed: bool,
+    /// Lines read so far: the user agent is line 4 (38 of 38 logs, 28/11/26).
+    lines: usize,
+    /// The server it joined after the hand-off: its JobId and place, from "Joining game".
+    pub joined: Option<(String, u64)>,
+    /// The account it joined as and whether the server is private, from the join report that is
+    /// written in the same moment as "Joining game" (02/12/26).
+    pub joined_as: Option<(u64, bool)>,
+    /// Quackblox already acted on it (ended it, or left it with a line in ends.log).
+    pub done: bool,
 }
 
 impl TrayLog {
     pub fn new(path: PathBuf, start: u64) -> Self {
-        TrayLog { path, start, offset: 0, tray: None, handed: false }
+        TrayLog { path, start, offset: 0, tray: None, handed: false, lines: 0, joined: None, joined_as: None, done: false }
     }
 
     /// Reads what was appended since the last call.
@@ -247,17 +256,28 @@ impl TrayLog {
     }
 
     fn feed(&mut self, text: &str) {
-        for (i, line) in text.lines().enumerate() {
+        static JOIN: OnceLock<Regex> = OnceLock::new();
+        static REPORT: OnceLock<Regex> = OnceLock::new();
+        for line in text.lines() {
+            self.lines += 1;
             if self.tray.is_none() {
                 if line.contains("AppState/TrayMode") {
                     self.tray = Some(true);
-                } else if line.contains("userAgent:") || i >= 40 {
+                } else if line.contains("userAgent:") || self.lines >= 40 {
                     // The user agent of a client opened any other way, or no marker in the head.
                     self.tray = Some(false);
                 }
             }
             if line.contains("Tray: the remote source is legitimate") {
                 self.handed = true;
+            }
+            if !self.handed {
+                continue;
+            }
+            if let Some(c) = JOIN.get_or_init(|| Regex::new(r"! Joining game '([0-9a-fA-F-]{36})' place (\d+)").unwrap()).captures(line) {
+                self.joined = c[2].parse().ok().map(|place| (c[1].to_lowercase(), place));
+            } else if let Some(c) = REPORT.get_or_init(|| Regex::new(r"game_join_loadtime: .*?referral_page:(\w+).*?userid:(\d+)").unwrap()).captures(line) {
+                self.joined_as = c[2].parse().ok().map(|user| (user, c[1].contains("Private")));
             }
         }
     }
@@ -281,6 +301,28 @@ mod tests {
         // A client the site opens straight, and a log whose head is not there yet.
         assert_eq!(feed(&ua("")), (Some(false), false));
         assert_eq!(feed("a\nb\n"), (None, false));
+        // The head arriving in two reads still counts its lines from the first.
+        let mut t = TrayLog::new(PathBuf::new(), 0);
+        t.feed(&"a\n".repeat(30));
+        t.feed(&"a\n".repeat(12));
+        assert_eq!(t.tray, Some(false));
+    }
+
+    #[test]
+    fn reads_the_server_a_tray_client_was_handed() {
+        // The lines of 02/12/26 00:14, from the tray client that died at 120 s with the game.
+        let handed = "x Info [FLog::Systray] Tray: the remote source is legitimate\n";
+        let join = "2026-12-02T00:14:05.485Z,4.485363,8324,6 [FLog::Output] ! Joining game '3b28dbfa-1cd9-42d7-b549-8606135ce658' place 119925538689885 at 10.33.4.78\n";
+        let report = |page: &str| format!("2026-12-02T00:14:05.485Z,4.485363,8324,6 [FLog::GameJoinLoadTime] Report game_join_loadtime: placeid:119925538689885, join_time:0.78, universeid:10765841403, referral_page:{page}, sid:x, clienttime:1796170445.77, userid:87918968, \n");
+        let mut t = TrayLog::new(PathBuf::new(), 0);
+        t.feed(&format!("{join}{}", report("RequestGame")));
+        assert_eq!((t.joined.clone(), t.joined_as), (None, None), "a join before the hand-off is not this one's");
+        t.feed(&format!("{handed}{join}{}", report("RequestFollowUser")));
+        assert_eq!(t.joined, Some(("3b28dbfa-1cd9-42d7-b549-8606135ce658".into(), 119925538689885)));
+        assert_eq!(t.joined_as, Some((87918968, false)));
+        let mut p = TrayLog::new(PathBuf::new(), 0);
+        p.feed(&format!("{handed}{join}{}", report("RequestPrivateGame")));
+        assert_eq!(p.joined_as, Some((87918968, true)));
     }
 
     #[test]
