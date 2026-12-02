@@ -7,6 +7,8 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+## [0.8.12] - 2026-12-02
+
 ### Fixed
 - "Roblox has timed out. Try restarting." could still close a game when the site handed it to the Roblox waiting in the tray within its first seconds. Quackblox now looks every second instead of every 5, and when the game got there first anyway, it closes that Roblox right after it joins and opens the same server again with the same account (when it is one Quackblox can open and the server is not private).
 
@@ -354,7 +356,8 @@ Quackblox stops being a C# tray unlocker and becomes a Tauri app with saved acco
 - **tests:** scripts for the Roblox presence of accounts and for two plays a given gap apart, used to check two different accounts in the same game at once (2 new clients at 3 s and at 10 s).
 - **project:** renamed to Quackblox, with a `build.ps1` for the C# builds before the rewrite, and the Notion structure ids added.
 
-[Unreleased]: https://github.com/EnderexDev/Quackblox/compare/v0.8.11...HEAD
+[Unreleased]: https://github.com/EnderexDev/Quackblox/compare/v0.8.12...HEAD
+[0.8.12]: https://github.com/EnderexDev/Quackblox/compare/v0.8.11...v0.8.12
 [0.8.11]: https://github.com/EnderexDev/Quackblox/compare/v0.8.10...v0.8.11
 [0.8.10]: https://github.com/EnderexDev/Quackblox/compare/v0.8.9...v0.8.10
 [0.8.9]: https://github.com/EnderexDev/Quackblox/compare/v0.8.8...v0.8.9
