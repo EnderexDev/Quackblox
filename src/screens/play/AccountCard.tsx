@@ -48,11 +48,19 @@ export function AccountCard(p: {
   const t = useT();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // Closes on a press anywhere else and on Esc. The press is heard in the capture phase: the top
+  // bar is a Tauri drag region, and Tauri's drag script (on document, bubble phase) stops a press
+  // there before it bubbles up to window.
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("mousedown", close, true);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("mousedown", close, true);
+      window.removeEventListener("keydown", esc);
+    };
   }, [open]);
   // The menu opens upward when the screen's scroll area has no room for it below the button (a
   // card in the last row), and more room above.

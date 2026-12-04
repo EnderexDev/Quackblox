@@ -389,14 +389,16 @@ function OrgCard(p: {
   const t = useT();
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // The press is heard in the capture phase: the top bar is a Tauri drag region, and Tauri's drag
+  // script (on document, bubble phase) stops a press there before it bubbles up to window.
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setMenu(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
-    window.addEventListener("mousedown", close);
+    window.addEventListener("mousedown", close, true);
     window.addEventListener("keydown", esc);
     return () => {
-      window.removeEventListener("mousedown", close);
+      window.removeEventListener("mousedown", close, true);
       window.removeEventListener("keydown", esc);
     };
   }, [menu]);
