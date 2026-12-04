@@ -5,9 +5,11 @@
    screen opens render outside it (App.tsx) and carry .play-sheet instead. */
 
 /* ---- Title ---- */
+/* Room under the line for the g of "Jogar" (overflow clips at the kit's line-height). */
 .screen-play .play-title {
   flex: none;
-  margin: 4px 0 2px 4px;
+  margin: 4px 0 0 4px;
+  padding-bottom: 0.15em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -543,6 +545,12 @@
   animation: rise var(--t-fast) var(--ease-out);
 }
 
+/* A card in the last row: the menu opens above its button. */
+.menu.up {
+  top: auto;
+  bottom: 34px;
+}
+
 .menu button {
   display: flex;
   align-items: center;
@@ -842,32 +850,6 @@
 
 .play-sheet .sheet-input {
   border-radius: 12px;
-}
-
-/* The restart hours: one pill row, the one set carries the light pill (the kit's segmented look). */
-.play-sheet .slot-days {
-  flex-wrap: wrap;
-  align-self: flex-start;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
-}
-
-.play-sheet .slot-days .day {
-  height: 28px;
-  padding: 0 11px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.play-sheet .slot-days .day:hover:not(.on) {
-  color: var(--text);
-}
-
-.play-sheet .slot-days .day.on {
-  color: var(--text);
-  background: var(--surface-3);
 }
 
 .play-sheet .friend {

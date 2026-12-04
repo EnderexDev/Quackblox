@@ -1,6 +1,6 @@
 // One account's card on the Play screen (a loose card, its menu on the corner button), and the
 // line of its open clients.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Client, Presence, User } from "../../api";
 import { LeafIcon, LoginIcon, MoreIcon, MutedIcon, PlayIcon, RejoinIcon, SoundIcon } from "../../components/icons";
 import { useT } from "../../i18n";
@@ -54,6 +54,24 @@ export function AccountCard(p: {
     window.addEventListener("mousedown", close);
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
+  // The menu opens upward when the screen's scroll area has no room for it below the button (a
+  // card in the last row), and more room above.
+  const [up, setUp] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return setUp(false);
+    const btn = ref.current;
+    const menu = btn?.querySelector<HTMLElement>(".menu");
+    const area = btn?.closest(".screen") ?? document.documentElement;
+    if (!btn || !menu) return;
+    const b = btn.getBoundingClientRect();
+    const a = area.getBoundingClientRect();
+    const below = a.bottom - b.bottom;
+    const above = b.top - a.top;
+    const need = menu.offsetHeight + 8;
+    // Below when it fits; else above when it fits there; else the side with more room (the
+    // screen scrolls to show the rest).
+    setUp(need > below && (need <= above || above > below));
+  }, [open]);
 
   return (
     <div
@@ -87,7 +105,7 @@ export function AccountCard(p: {
             <MoreIcon size={16} />
           </button>
           {open && (
-            <div className="menu" role="menu">
+            <div className={`menu ${up ? "up" : ""}`} role="menu">
               {p.menu.map((m) => (
                 <button key={m.label} role="menuitem" className={m.danger ? "danger" : ""} onClick={() => { setOpen(false); m.run(); }}>
                   {m.icon}
