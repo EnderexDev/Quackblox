@@ -3,13 +3,19 @@
    Every rule here is under .screen-settings. */
 
 /* One column below 900px of window (the screen's area is then under ~800px), the cards in the
-   order of the subjects (General, Phone, Carry, About). Two above it, balanced by the browser
-   (CSS columns): the markup puts the Phone card last, so it fills the right column when its QR
-   codes show and shares it with About when they do not. */
+   order of the subjects: General, Phone, Carry, About (each column's box drops out, display:
+   contents, and order sorts the cards). Two above it, each card pinned to its column: General and
+   Carry on the left, About above Phone on the right. Not balanced by the browser on purpose:
+   balanced columns moved the Phone card (and its switch, under the pointer) by About's height
+   each time its QR codes showed or hid. */
 .screen-settings .settings-cols {
   display: flex;
   flex-direction: column;
   gap: var(--kit-gap);
+}
+
+.screen-settings .settings-col {
+  display: contents;
 }
 
 .screen-settings .general {
@@ -30,14 +36,21 @@
 
 @media (min-width: 900px) {
   .screen-settings .settings-cols {
-    display: block;
-    columns: 2;
-    column-gap: var(--kit-gap);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
   }
 
+  .screen-settings .settings-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kit-gap);
+    min-width: 0;
+  }
+
+  /* Inside a column the markup's order holds (About above Phone). */
   .screen-settings .settings-card {
-    break-inside: avoid;
-    margin-bottom: var(--kit-gap);
+    order: 0;
   }
 }
 
@@ -152,8 +165,8 @@
 }
 
 .screen-settings .phone-qr {
-  width: 168px;
-  height: 168px;
+  width: 160px;
+  height: 160px;
   border-radius: 10px;
   overflow: hidden;
 }
