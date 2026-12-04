@@ -9,7 +9,11 @@ export const pt = {
   // The watch (rejoin, notices, logins)
   vigiaTitle: "Vigia",
   vigiaHint: "O que fazer quando uma conta cai. Fechar a janela do Roblox nunca conta como queda.",
+  vigiaNotices: "Avisos",
+  vigiaLogins: "Logins",
+  vigiaMemory: "Memória",
   alertWindows: "Avisar no Windows quando uma conta cai",
+  alertWindowsHint: "Sai como notificação do próprio Windows.",
   alertDiscord: "Avisar também num canal do Discord",
   alertDiscordTitle: "Manda o aviso de queda pra um webhook do Discord. Só vai o nome da conta, o que houve e o código; nunca o login.",
   webhookPlaceholder: "https://discord.com/api/webhooks/...",
@@ -26,6 +30,7 @@ export const pt = {
   ramLimit: "Avisar quando um Roblox passar de",
   ramLimitTitle: "Se a memória de um Roblox ficar acima disso por um minuto, o Quackblox avisa (no Windows, no Discord se ligado, e no celular).",
   ramReopen: "E abrir ele de novo no mesmo jogo",
+  ramReopenHint: "Fecha esse Roblox e abre de novo no jogo em que ele estava.",
   ramLimitInvalid: "O limite vai de 500 a 32768 MB",
 
   // Drop history
@@ -54,7 +59,11 @@ export const en: typeof pt = {
   // The watch (rejoin, notices, logins)
   vigiaTitle: "Watch",
   vigiaHint: "What to do when an account drops. Closing a Roblox window never counts as a drop.",
+  vigiaNotices: "Notices",
+  vigiaLogins: "Logins",
+  vigiaMemory: "Memory",
   alertWindows: "Notify in Windows when an account drops",
+  alertWindowsHint: "Shows as a Windows notification.",
   alertDiscord: "Also notify a Discord channel",
   alertDiscordTitle: "Sends the drop notice to a Discord webhook. Only the account's name, what happened and the code go; never the login.",
   webhookPlaceholder: "https://discord.com/api/webhooks/...",
@@ -71,6 +80,7 @@ export const en: typeof pt = {
   ramLimit: "Tell me when a Roblox goes over",
   ramLimitTitle: "If a Roblox's memory stays above this for a minute, Quackblox tells you (in Windows, on Discord if on, and on the phone).",
   ramReopen: "And open it again in the same game",
+  ramReopenHint: "Closes that Roblox and opens it again in the game it was in.",
   ramLimitInvalid: "The limit goes from 500 to 32768 MB",
 
   // Drop history

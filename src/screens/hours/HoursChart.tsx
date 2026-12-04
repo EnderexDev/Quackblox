@@ -1,10 +1,34 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Stats } from "../../api";
 import { getLang, useT } from "../../i18n";
 import { dayKey, secsOnDay } from "../../lib/hours";
 
 const CHART_DAYS = 14;
 const CHART_WEEKS = 8;
+
+/** Noon of today, so a shift by days never lands on the edge of a daylight-saving change. */
+const noon = () => {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  return d;
+};
+const shift = (d: Date, n: number) => {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+};
+/** The first day (Sunday, as the schedule's days) of the week `ago` weeks back. */
+const weekStart = (ago: number) => {
+  const today = noon();
+  return shift(today, -today.getDay() - 7 * ago);
+};
+
+/** Seconds played in the week `ago` weeks back (0 is this one, Sunday first), by every account or
+ * one. The chart's week bars and the Hours screen's "this week" both read it. */
+export const weekSecs = (stats: Stats, ago = 0, user = "") => {
+  const start = weekStart(ago);
+  return Array.from({ length: 7 }, (_, d) => secsOnDay(stats, dayKey(shift(start, d)), user)).reduce((a, b) => a + b, 0);
+};
 
 /** Hours per day (the last 14) or per week (the last 8, Sunday first as the schedule's days), of
  * every account or one. One series, one color: the bars are the amount, the hover says it. */
@@ -13,23 +37,27 @@ export function HoursChart({ stats, who }: { stats: Stats; who: (id: string) => 
   const [weeks, setWeeks] = useState(false);
   const [user, setUser] = useState("");
   const [hover, setHover] = useState<number | null>(null);
+  // The drawing is as wide as its box, one unit a pixel: the bars fill a wide window and the axis
+  // text keeps its size at every width.
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(560);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const watch = new ResizeObserver(([e]) => setW(Math.max(320, Math.round(e.contentRect.width))));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   const days = stats.days ?? {};
   const secsOf = (day: string) => secsOnDay(stats, day, user);
   const lang = getLang() === "en" ? "en" : "pt-BR";
-  const today = new Date();
-  today.setHours(12, 0, 0, 0);
-  const shift = (d: Date, n: number) => {
-    const x = new Date(d);
-    x.setDate(x.getDate() + n);
-    return x;
-  };
+  const today = noon();
   type Bar = { label: string; full: string; secs: number };
   const bars: Bar[] = weeks
     ? Array.from({ length: CHART_WEEKS }, (_, i) => {
-        const start = shift(today, -today.getDay() - 7 * (CHART_WEEKS - 1 - i));
-        const secs = Array.from({ length: 7 }, (_, d) => secsOf(dayKey(shift(start, d)))).reduce((a, b) => a + b, 0);
-        const label = start.toLocaleDateString(lang, { day: "2-digit", month: "2-digit" });
-        return { label, full: t.chartWeekOf(label), secs };
+        const ago = CHART_WEEKS - 1 - i;
+        const label = weekStart(ago).toLocaleDateString(lang, { day: "2-digit", month: "2-digit" });
+        return { label, full: t.chartWeekOf(label), secs: weekSecs(stats, ago, user) };
       })
     : Array.from({ length: CHART_DAYS }, (_, i) => {
         const d = shift(today, -(CHART_DAYS - 1 - i));
@@ -43,23 +71,22 @@ export function HoursChart({ stats, who }: { stats: Stats; who: (id: string) => 
   const any = Object.keys(days).length > 0;
   // The scale's top: a whole number of hours, at least one.
   const top = Math.max(1, Math.ceil(Math.max(...bars.map((b) => b.secs)) / 3600));
-  const W = 560;
-  const H = 150;
+  const H = 170;
   const left = 30;
   const bottom = 20;
   const plotH = H - bottom - 8;
   const slot = (W - left) / bars.length;
-  const barW = Math.min(28, slot - 6);
+  const barW = Math.min(36, slot * 0.62);
   const y = (secs: number) => 8 + plotH - (secs / (top * 3600)) * plotH;
   const shown = hover !== null ? bars[hover] : null;
   return (
-    <div className="hours-chart">
-      <div className="vigia-row">
-        <div className="lang-switch" role="group">
-          <button className={weeks ? "" : "on"} aria-pressed={!weeks} onClick={() => setWeeks(false)}>
+    <div className="hours-chart" ref={box}>
+      <div className="chart-controls">
+        <div className="kit-seg" role="group">
+          <button className={`kit-seg-btn ${weeks ? "" : "on"}`} aria-pressed={!weeks} onClick={() => setWeeks(false)}>
             {t.chartDays}
           </button>
-          <button className={weeks ? "on" : ""} aria-pressed={weeks} onClick={() => setWeeks(true)}>
+          <button className={`kit-seg-btn ${weeks ? "on" : ""}`} aria-pressed={weeks} onClick={() => setWeeks(true)}>
             {t.chartWeeks}
           </button>
         </div>
@@ -78,7 +105,7 @@ export function HoursChart({ stats, who }: { stats: Stats; who: (id: string) => 
       {!any ? (
         <span className="muted small">{t.chartEmpty}</span>
       ) : (
-        <svg className="chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMid meet" role="img" aria-label={t.chartLabel(weeks ? t.chartWeeks : t.chartDays)} onMouseLeave={() => setHover(null)}>
+        <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t.chartLabel(weeks ? t.chartWeeks : t.chartDays)} onMouseLeave={() => setHover(null)}>
           {[0, top / 2, top].map((h) => (
             <g key={h}>
               <line className="chart-grid" x1={left} x2={W} y1={y(h * 3600)} y2={y(h * 3600)} />

@@ -1,15 +1,36 @@
 import { useEffect, useState } from "react";
 import { api, type Account, type Stats, type User } from "../../api";
+import { TrashIcon } from "../../components/icons";
 import { getLang, useT } from "../../i18n";
+import { playedToday } from "../../lib/hours";
 import { labelOf } from "../../lib/text";
 import { toast } from "../../toast";
-import { HoursChart } from "./HoursChart";
+import { HoursChart, weekSecs } from "./HoursChart";
 
 // The games' names, kept for the whole run: the Hours screen mounts again at each visit, and a
 // name asked once (or failed 3 times) is not asked again until the app restarts.
 const known: Record<string, string> = {};
 const asked = new Set<string>();
 const failed = new Map<string, number>();
+
+/** A span of time as the Play screen's "played today" writes it: whole hours and minutes, cut
+ * down (never rounded), the hours left out under one. */
+function Span({ secs }: { secs: number }) {
+  const hours = Math.floor(secs / 3600);
+  const minutes = Math.floor((secs % 3600) / 60);
+  return (
+    <span className="kit-stat-value">
+      {hours > 0 && (
+        <>
+          {hours}
+          <small>h</small>{" "}
+        </>
+      )}
+      {minutes}
+      <small>min</small>
+    </span>
+  );
+}
 
 /** Hours inside a game per account and per game, the most played first. */
 export function StatsBlock({ accounts, appUser, stats, setStats }: { accounts: Account[]; appUser: User | null; stats: Stats | null; setStats: (s: Stats) => void }) {
@@ -60,45 +81,76 @@ export function StatsBlock({ accounts, appUser, stats, setStats }: { accounts: A
     })
     .filter((r) => r.total > 0)
     .sort((a, b) => b.total - a.total);
-  const since = new Date(stats.since * 1000).toLocaleDateString(getLang() === "en" ? "en" : "pt-BR");
+  const lang = getLang() === "en" ? "en" : "pt-BR";
+  const sinceDate = new Date(stats.since * 1000);
+  const since = sinceDate.toLocaleDateString(lang);
+  const reset = () => {
+    if (!confirm) return setConfirm(true);
+    setConfirm(false);
+    api.resetStats().then(setStats).catch(toast);
+  };
   return (
-    <section className="block stats">
-      <div className="block-head">
+    <>
+      <div className="block-head hours-head">
         <h2>{t.statsTitle}</h2>
         <span className="muted small">{t.statsHint(since)}</span>
+      </div>
+      <div className="hours-numbers">
+        <div className="kit-card" data-number="today">
+          <div className="kit-stat">
+            <span className="kit-stat-label">{t.hoursToday}</span>
+            <Span secs={playedToday(stats)} />
+          </div>
+        </div>
+        <div className="kit-card" data-number="week">
+          <div className="kit-stat">
+            <span className="kit-stat-label">{t.hoursWeek}</span>
+            <Span secs={weekSecs(stats)} />
+          </div>
+        </div>
+        <div className="kit-card" data-number="since">
+          <div className="kit-stat">
+            <span className="kit-stat-label">{t.hoursSince}</span>
+            <span className="kit-stat-value">
+              {sinceDate.toLocaleDateString(lang, { day: "2-digit", month: "2-digit" })}
+              <small>{sinceDate.getFullYear()}</small>
+            </span>
+          </div>
+        </div>
+      </div>
+      <section className={`block stats ${rows.length > 0 ? "has-corner" : ""}`}>
         {rows.length > 0 && (
           <button
-            className="pill-btn ghost small"
-            onClick={() => {
-              if (!confirm) return setConfirm(true);
-              setConfirm(false);
-              api.resetStats().then(setStats).catch(toast);
-            }}
+            className={`kit-corner-btn hours-reset ${confirm ? "confirming" : ""}`}
+            aria-label={confirm ? t.statsResetConfirm : t.statsReset}
+            title={confirm ? undefined : t.statsReset}
+            onClick={reset}
           >
-            {confirm ? t.statsResetConfirm : t.statsReset}
+            <TrashIcon size={15} />
+            {confirm && <span>{t.statsResetConfirm}</span>}
           </button>
         )}
-      </div>
-      {rows.length > 0 && <HoursChart stats={stats} who={who} />}
-      {rows.length === 0 ? (
-        <span className="muted small">{t.statsEmpty}</span>
-      ) : (
-        <div className="stats-list">
-          {rows.map((r) => (
-            <div key={r.id} className="stats-row">
-              <span className="stats-name">{who(r.id)}</span>
-              <span className="stats-total">{t.hours(r.total)}</span>
-              <span className="stats-games muted small">
-                {r.games
-                  .slice(0, 3)
-                  .map(([place, secs]) => `${names[place] ?? place} ${t.hours(secs)}`)
-                  .join(" · ")}
-                {r.games.length > 3 && ` · ${t.statsOthers(r.games.length - 3)}`}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
+        {rows.length > 0 && <HoursChart stats={stats} who={who} />}
+        {rows.length === 0 ? (
+          <span className="muted small">{t.statsEmpty}</span>
+        ) : (
+          <div className="stats-list">
+            {rows.map((r) => (
+              <div key={r.id} className="stats-row">
+                <span className="stats-name">{who(r.id)}</span>
+                <span className="stats-total">{t.hours(r.total)}</span>
+                <span className="stats-games muted small">
+                  {r.games
+                    .slice(0, 3)
+                    .map(([place, secs]) => `${names[place] ?? place} ${t.hours(secs)}`)
+                    .join(" · ")}
+                  {r.games.length > 3 && ` · ${t.statsOthers(r.games.length - 3)}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
   );
 }

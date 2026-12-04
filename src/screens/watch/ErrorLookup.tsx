@@ -8,12 +8,10 @@ export function ErrorLookup() {
   const [code, setCode] = useState("");
   const n = Number(code.replace(/\D/g, ""));
   return (
-    <section className="error-lookup">
-      <label className="muted small" htmlFor="error-code">
-        {t.errorLookup}
-      </label>
+    <div className="kit-card error-lookup">
+      <label htmlFor="error-code">{t.errorLookup}</label>
       <input id="error-code" value={code} inputMode="numeric" placeholder={t.errorPlaceholder} onChange={(e) => setCode(e.target.value)} />
-      {n > 0 && <span className="small">{errorText(n, t)}</span>}
-    </section>
+      {n > 0 && <span className="small error-answer">{errorText(n, t)}</span>}
+    </div>
   );
 }
