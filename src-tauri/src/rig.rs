@@ -18,7 +18,9 @@
 //   z-order, a window that still reaches a monitor (a maximize does) is sent back at once, and it
 //   keeps WS_EX_NOACTIVATE whatever style the app sets later; a drag or resize by the frame is
 //   refused (Windows' move loop would follow the real mouse) and logged as "rig: drag";
-// - any other top-level window the process shows is cloaked and sent off screen by a WinEvent hook.
+// - any other top-level window the process or its WebView2 processes show (Chromium's native
+//   popups: a <select> list, a tooltip, a picker) is cloaked when it can be and sent off screen by
+//   WinEvent hooks; the right-click menu and the link status bar are off.
 //
 // A rig build (identifier "dev.enderex.quackblox.rig", set by tools/win-rig.mjs) refuses to start
 // without the variable, and any other build refuses to start with it.
@@ -32,7 +34,7 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, M
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, IsWindowVisible, WM_NCLBUTTONDOWN, WM_SYSCOMMAND, GetWindowLongPtrW, GetWindowRect, MA_NOACTIVATE, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
+    EVENT_OBJECT_CREATE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, GetWindowThreadProcessId, WINEVENT_SKIPOWNPROCESS, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, IsWindowVisible, WM_NCLBUTTONDOWN, WM_SYSCOMMAND, GetWindowLongPtrW, GetWindowRect, MA_NOACTIVATE, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
     WS_EX_LAYERED, WS_EX_TRANSPARENT, STYLESTRUCT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
     WINDOWPOS, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WS_EX_NOACTIVATE,
 };
@@ -168,14 +170,33 @@ pub fn setup(app: &App) -> tauri::Result<()> {
                 let _ = c.SetShouldDetectMonitorScaleChanges(false);
                 let _ = c.SetRasterizationScale(scale);
             }
+            // Two of the native popups Chromium draws from its own process, off here: the right
+            // click menu and the address shown at the bottom left over a link.
+            if let Ok(settings) = wv.controller().CoreWebView2().and_then(|c| c.Settings()) {
+                let _ = settings.SetAreDefaultContextMenusEnabled(false);
+                let _ = settings.SetIsStatusBarEnabled(false);
+            }
         })?;
         // Any other window this process shows (one Windows or WebView2 makes on its own) is
         // cloaked and sent off screen too, as soon as it is created or shown.
         let hooked = unsafe {
             !SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, None, Some(other_window), std::process::id(), 0, WINEVENT_OUTOFCONTEXT).is_invalid()
         };
+        // The popups Chromium draws natively (a <select>'s list, a title= tooltip, a date or time
+        // picker) belong to the WebView2 processes, not to this one: a second hook watches every
+        // process's windows as they show or move, and keeps those of this process's children.
+        std::thread::spawn(|| loop {
+            refresh_family();
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        });
+        refresh_family();
+        let family_hooked = unsafe {
+            !SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(family_window), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS).is_invalid()
+                && !SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, None, Some(family_window), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)
+                    .is_invalid()
+        };
         MAIN.store(hwnd.0 as isize, std::sync::atomic::Ordering::Relaxed);
-        eprintln!("rig: other windows hooked {hooked}");
+        eprintln!("rig: other windows hooked {}", hooked && family_hooked);
         // tools/win-rig.mjs reads this line and refuses to go on without both.
         eprintln!("rig: main window {:?} cloaked {} subclassed {subclassed} at {x},{y}, scale {scale}", hwnd.0, cloaked.is_ok());
     }
@@ -184,22 +205,70 @@ pub fn setup(app: &App) -> tauri::Result<()> {
 
 static MAIN: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
-/// A window of this process created or shown: a top-level one other than the main window gets
-/// cloaked, and goes to the spot when it touches a monitor. Layered windows that let clicks through
-/// (tao's event target) draw nothing and are left alone.
-unsafe extern "system" fn other_window(_hook: HWINEVENTHOOK, _event: u32, hwnd: HWND, object: i32, child: i32, _thread: u32, _time: u32) {
-    if object != OBJID_WINDOW.0 || child != 0 || hwnd.is_invalid() || hwnd.0 as isize == MAIN.load(std::sync::atomic::Ordering::Relaxed) {
+/// The processes started by this one, at any depth (its WebView2 processes), by pid.
+static FAMILY: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+fn refresh_family() {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
+    let Ok(snap) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else { return };
+    let mut all = vec![];
+    let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    let mut more = unsafe { Process32FirstW(snap, &mut e) }.is_ok();
+    while more {
+        all.push((e.th32ProcessID, e.th32ParentProcessID));
+        more = unsafe { Process32NextW(snap, &mut e) }.is_ok();
+    }
+    let _ = unsafe { CloseHandle(snap) };
+    let mut family = vec![std::process::id()];
+    let mut i = 0;
+    while i < family.len() {
+        let parent = family[i];
+        family.extend(all.iter().filter(|&&(pid, pp)| pp == parent && pid != parent && !family.contains(&pid)).map(|&(pid, _)| pid).collect::<Vec<_>>());
+        i += 1;
+    }
+    family.remove(0);
+    *FAMILY.lock().unwrap_or_else(|e| e.into_inner()) = family;
+}
+
+/// A window of any other process shown or moved: one of this process's children goes the way of
+/// `other_window`.
+unsafe extern "system" fn family_window(hook: HWINEVENTHOOK, event: u32, hwnd: HWND, object: i32, child: i32, thread: u32, time: u32) {
+    if object != OBJID_WINDOW.0 || child != 0 || hwnd.is_invalid() {
         return;
     }
-    if unsafe { GetAncestor(hwnd, GA_ROOT) } != hwnd {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    if !FAMILY.lock().unwrap_or_else(|e| e.into_inner()).contains(&pid) {
+        return;
+    }
+    let _ = (hook, event, thread, time);
+    // Layered or not: a Chromium popup can be layered and click-through and still draw.
+    guard(hwnd, false);
+}
+
+/// A window of this process (or of its WebView2 processes) created, shown or moved: a top-level
+/// one other than the main window gets cloaked, and goes to the spot when it touches a monitor.
+/// Layered windows that let clicks through (tao's event target) draw nothing and are left alone.
+unsafe extern "system" fn other_window(_hook: HWINEVENTHOOK, _event: u32, hwnd: HWND, object: i32, child: i32, _thread: u32, _time: u32) {
+    if object != OBJID_WINDOW.0 || child != 0 || hwnd.is_invalid() {
+        return;
+    }
+    guard(hwnd, true);
+}
+
+fn guard(hwnd: HWND, skip_clickthrough: bool) {
+    if hwnd.0 as isize == MAIN.load(std::sync::atomic::Ordering::Relaxed) || unsafe { GetAncestor(hwnd, GA_ROOT) } != hwnd {
         return;
     }
     let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
-    if ex & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) == (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) {
+    if skip_clickthrough && ex & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) == (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) {
         return;
     }
     let cloak: i32 = 1;
-    let _ = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak as *const i32 as *const _, 4) };
+    // Fails for a window of another process (DWM lets only the owner cloak): the move below is
+    // what keeps those off the monitors.
+    let cloaked = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak as *const i32 as *const _, 4) }.is_ok();
     let mut r = RECT::default();
     if unsafe { GetWindowRect(hwnd, &mut r) }.is_ok() && on_a_monitor(&r) {
         let mut class = [0u16; 64];
@@ -209,7 +278,7 @@ unsafe extern "system" fn other_window(_hook: HWINEVENTHOOK, _event: u32, hwnd: 
         let (x, y) = spot();
         let _ = unsafe { SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
         eprintln!(
-            "rig: another window {:?} ({}, style {style:#010x}, ex {ex:#010x}, visible {visible}) at {},{} {}x{} cloaked and sent off screen",
+            "rig: another window {:?} ({}, style {style:#010x}, ex {ex:#010x}, visible {visible}) at {},{} {}x{} cloaked {cloaked}, sent off screen",
             hwnd.0,
             String::from_utf16_lossy(&class[..n]),
             r.left,

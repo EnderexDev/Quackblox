@@ -15,7 +15,8 @@
 //
 //   node tools/win-rig.mjs start              builds this worktree once (shared target dir), launches, prints pid, hwnd, port
 //   node tools/win-rig.mjs eval "<js>"        evaluates in the page through DevTools (promises awaited), prints the value
-//   node tools/win-rig.mjs click "<selector>" a real mouse press and release at the element's center (CDP, no OS mouse)
+//   node tools/win-rig.mjs click "<selector>" a real mouse press and release at the element's center (CDP, no OS mouse);
+//                                             refuses <select> and date, time, color, file and list inputs (native popups)
 //   node tools/win-rig.mjs shot <out.png> [client]   the window: frame by PrintWindow flag 2, page by DevTools ('client' crops)
 //   node tools/win-rig.mjs state              visible, minimized, maximized, style bits, rects, dpi, foreground
 //   node tools/win-rig.mjs hit <x> <y> [css]  WM_NCHITTEST at a point from the window's top left (physical px >= 0, or css px)
@@ -73,12 +74,26 @@ function psAsync(...args) {
 }
 
 const readState = () => (existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : null);
-const needState = () => readState() ?? die("no rig running for this worktree (node tools/win-rig.mjs start)");
+/**
+ * The run of this worktree, checked before anything touches its pid or window: the pid must still
+ * be the exe this run launched and the hwnd still a window of it. A run that died (a crash, a
+ * reboot, the watch ending it) has its state and folders cleared instead, so no command ever
+ * reaches a process or window that took its pid or handle over.
+ */
+function needState() {
+  const s = readState() ?? die("no rig running for this worktree (node tools/win-rig.mjs start)");
+  const c = ps("check", s.pid, s.exe, s.hwnd || 0);
+  if (!c.alive) {
+    stopRun(s);
+    die(`the rig of this worktree (pid ${s.pid}) is not running any more; its state and folders were cleared`);
+  }
+  if (!c.hwndOk) die(`the saved window ${s.hwnd} is not the rig's any more; stop and start again`);
+  return s;
+}
 
 /** The process by pid, only while it is still the exe this run launched (a pid can be reused). */
 function ours(pid, exe) {
-  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}").ExecutablePath`], { encoding: "utf8", windowsHide: true });
-  return r.stdout.trim().toLowerCase() === exe.toLowerCase();
+  return ps("check", pid, exe, 0).alive;
 }
 
 /** WebView2 processes whose command line names this run's identifier (its data folder). */
@@ -216,6 +231,8 @@ async function build(runDir) {
 async function start() {
   const old = readState();
   if (old && ours(old.pid, old.exe)) die(`a rig already runs for this worktree (pid ${old.pid}); stop it first`);
+  // A run that died without stop: its folders go now, before its state is overwritten.
+  if (old) stopRun(old);
   const id = "r" + Date.now().toString(36) + randomBytes(3).toString("hex");
   const ident = `${IDENT}.${id}`;
   const runDir = join(root, "runs", id);
@@ -264,7 +281,7 @@ async function start() {
   // Watches the foreground while the window is born; ends the rig if it is ever in front or on screen.
   let watchedEarly = null;
   let watchFailed = null;
-  const watch = psAsync("watch", child.pid, 15000)
+  const watch = psAsync("watch", child.pid, 15000, exe)
     .then((w) => (watchedEarly = w))
     .catch((e) => {
       watchFailed = e;
@@ -376,15 +393,23 @@ switch (cmd) {
     try {
       const r = await c2.send("Runtime.evaluate", {
         returnByValue: true,
-        expression: `(() => { const e = document.querySelector(${JSON.stringify(a)}); if (!e) return null; e.scrollIntoView({ block: "center", inline: "center" });
+        expression: `(() => { const e = document.querySelector(${JSON.stringify(a)}); if (!e) return null;
+          // Controls whose picker Chromium draws as a native window of its own process.
+          const native = (el) => el && (el.tagName === "SELECT" || (el.tagName === "INPUT" && (/^(date|time|datetime-local|month|week|color|file)$/.test(el.type) || el.hasAttribute("list"))));
+          if (native(e) || native(e.closest("label")?.control)) return { refused: e.tagName + (e.type ? "[type=" + e.type + "]" : "") };
+          e.scrollIntoView({ block: "center", inline: "center" });
           const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const top = document.elementFromPoint(x, y);
           return { x, y, tag: e.tagName, text: (e.innerText || e.getAttribute("aria-label") || "").trim().slice(0, 80), covered: !!top && top !== e && !e.contains(top) ? (top.className || top.tagName) : null }; })()`,
       });
       const at = r.result.value;
       if (!at) die(`nothing matches ${a}`);
+      if (at.refused) die(`${a} is a ${at.refused}: its picker is a native popup window; set its value with eval instead`);
       for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
         await c2.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
       }
+      // The pointer leaves the page at once: a title= tooltip is a native popup that would open
+      // after a moment over the element.
+      await c2.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: -50, y: -50, button: "none" });
       console.log(JSON.stringify({ clicked: a, ...at }));
     } finally {
       c2.close();
@@ -442,11 +467,15 @@ switch (cmd) {
     // The foreground every 100 ms for <ms> (default 60000), with each new one's process chain;
     // ends the rig at once if one of its windows is in front or on screen.
     const s = needState();
-    console.log(JSON.stringify(ps("watch", s.pid, Number(a) || 60000), null, 1));
+    const w = ps("watch", s.pid, Number(a) || 60000, s.exe);
+    // The watch ended the rig: the rest of the run (WebView2 processes, folders, state) goes too.
+    if (w.violations.length) w.stopped = stopRun(s);
+    console.log(JSON.stringify(w, null, 1));
     break;
   }
   case "stop": {
-    const s = needState();
+    // Not needState: a dead run is cleared here too, and stopRun checks the pid before ending it.
+    const s = readState() ?? die("no rig running for this worktree");
     console.log(JSON.stringify(stopRun(s), null, 1));
     break;
   }

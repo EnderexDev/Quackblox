@@ -2,13 +2,15 @@
 # desktop or aimed at one window handle the rig started; nothing here moves the mouse, sends a key,
 # activates a window or changes the foreground. Prints one JSON object.
 #   win-rig.ps1 find <pid>                      the rig's main window (top level, title Quackblox)
+#   win-rig.ps1 check <pid> <exe> <hwnd>        whether the pid is still the rig's exe and the hwnd still its window
 #   win-rig.ps1 state <hwnd> <pid>              visible, minimized, maximized, styles, rects, dpi, foreground
 #   win-rig.ps1 shot <hwnd> <out.png> [client] [page.png]  PrintWindow flag 2, the client area from page.png when given
 #   win-rig.ps1 hit <hwnd> <x> <y>              WM_NCHITTEST by SendMessageTimeout, x y in physical px from the window's top left
 #   win-rig.ps1 size <hwnd> <w> <h>             client area of w x h logical px, no move, no activation, no z-order change
 #   win-rig.ps1 sys <hwnd> <min|max|restore|close>   posts WM_SYSCOMMAND (close: WM_CLOSE)
 #   win-rig.ps1 fg                              the foreground window and its process
-#   win-rig.ps1 watch <pid> <ms>                foreground every 100 ms for ms; flags any rig window in front or on screen
+#   win-rig.ps1 watch <pid> <ms> <exe>          foreground every 100 ms for ms; flags any window of the rig or its
+#                                               WebView2 processes in front or drawn on a monitor, and ends the rig
 param([string]$Cmd, [string]$P1, [string]$P2, [string]$P3, [string]$P4)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -61,16 +63,21 @@ public static class RigWin {
     return list;
   }
 
-  // Any visible window of the process that touches a monitor and can be drawn there. A layered
-  // window that lets clicks through (WS_EX_LAYERED | WS_EX_TRANSPARENT, never given an alpha)
-  // draws nothing: tao's event target window is one, visible on purpose so it gets WM_PAINT. A
-  // cloaked window draws nothing either (cloaked = true counts those too).
-  public static IntPtr OnScreen(uint pid, bool cloaked) {
-    foreach (var h in TopLevel(pid)) {
+  // Any visible window of the rig (pid) or of its WebView2 processes (family: Chromium draws the
+  // <select> list, tooltips and pickers from there) that touches a monitor and can be drawn there.
+  // A window of the rig itself that is layered and lets clicks through (never given an alpha)
+  // draws nothing: tao's event target window is one, visible on purpose so it gets WM_PAINT. The
+  // family's layered windows count: Chromium's popups are layered and do draw. A cloaked window
+  // draws nothing (cloaked = true counts those too).
+  public static IntPtr OnScreen(uint pid, uint[] family, bool cloaked) {
+    var ids = new HashSet<uint>(family); ids.Add(pid);
+    var list = new List<IntPtr>();
+    EnumWindows((h, p) => { if (ids.Contains(Pid(h))) list.Add(h); return true; }, IntPtr.Zero);
+    foreach (var h in list) {
       if (!IsWindowVisible(h) || IsIconic(h)) continue;
       if (!cloaked && Cloaked(h)) continue;
       long ex = GetWindowLongPtr(h, -20).ToInt64();
-      if ((ex & 0x80020) == 0x80020) continue;
+      if (Pid(h) == pid && (ex & 0x80020) == 0x80020) continue;
       RECT r; GetWindowRect(h, out r);
       if (r.R <= r.L || r.B <= r.T) continue;
       if (MonitorFromRect(ref r, 0) != IntPtr.Zero) return h;
@@ -128,6 +135,29 @@ $WS = [ordered]@{ WS_POPUP = 0x80000000; WS_CHILD = 0x40000000; WS_MINIMIZE = 0x
 $WSEX = [ordered]@{ WS_EX_NOACTIVATE = 0x08000000; WS_EX_NOREDIRECTIONBITMAP = 0x00200000; WS_EX_LAYERED = 0x00080000; WS_EX_APPWINDOW = 0x00040000; WS_EX_CONTROLPARENT = 0x00010000; WS_EX_TOOLWINDOW = 0x00000080; WS_EX_CLIENTEDGE = 0x00000200; WS_EX_WINDOWEDGE = 0x00000100; WS_EX_TOPMOST = 0x00000008; WS_EX_TRANSPARENT = 0x00000020; WS_EX_ACCEPTFILES = 0x00000010; WS_EX_DLGMODALFRAME = 0x00000001 }
 function Bits($v, $table) { @($table.Keys | Where-Object { ($v -band $table[$_]) -eq $table[$_] -and $table[$_] -ne 0 }) }
 
+# The processes the rig started, at any depth (its WebView2 processes).
+function Family([uint32]$root) {
+  $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId)
+  $out = New-Object System.Collections.Generic.List[uint32]
+  $queue = New-Object System.Collections.Generic.Queue[uint32]
+  $queue.Enqueue($root)
+  while ($queue.Count) {
+    $p = $queue.Dequeue()
+    foreach ($c in $all) {
+      if ($c.ParentProcessId -eq $p -and $c.ProcessId -ne $p -and -not $out.Contains([uint32]$c.ProcessId)) {
+        $out.Add([uint32]$c.ProcessId); $queue.Enqueue([uint32]$c.ProcessId)
+      }
+    }
+  }
+  ,$out.ToArray()
+}
+
+# Whether pid is still the exe this run launched, and hwnd still a window of it.
+function Ours([uint32]$p, [string]$exe) {
+  $proc = Get-Process -Id $p -ErrorAction SilentlyContinue
+  $proc -and $proc.Path -and ($proc.Path -ieq $exe)
+}
+
 function Fg {
   $f = [RigWin]::GetForegroundWindow()
   @{ hwnd = [int64]$f; pid = [int64][RigWin]::Pid($f); title = [RigWin]::Text($f) }
@@ -140,8 +170,15 @@ switch ($Cmd) {
     $main = $all | Where-Object { [RigWin]::GetWindow($_, 4) -eq [IntPtr]::Zero -and [RigWin]::Text($_) -eq 'Quackblox' -and [RigWin]::IsWindowVisible($_) } | Select-Object -First 1
     Out-Json @{ hwnd = if ($main) { [int64]$main } else { 0 }; windows = @($all | ForEach-Object { @{ hwnd = [int64]$_; title = [RigWin]::Text($_); class = [RigWin]::Class($_); visible = [RigWin]::IsWindowVisible($_) } }) }
   }
+  'check' {
+    $alive = [bool](Ours ([uint32]$P1) $P2)
+    $h = ToHwnd $P3
+    $hwndOk = $alive -and [RigWin]::IsWindow($h) -and ([RigWin]::Pid($h) -eq [uint32]$P1)
+    Out-Json @{ alive = $alive; hwndOk = [bool]$hwndOk }
+  }
   'state' {
     $h = ToHwnd $P1
+    $family = Family ([uint32]$P2)
     if (-not [RigWin]::IsWindow($h)) { Out-Json @{ exists = $false }; break }
     $style = [int64][RigWin]::GetWindowLongPtr($h, -16) -band 0xFFFFFFFF
     $ex = [int64][RigWin]::GetWindowLongPtr($h, -20) -band 0xFFFFFFFF
@@ -159,9 +196,10 @@ switch ($Cmd) {
       client = @{ left = $p.X; top = $p.Y; width = $c.R; height = $c.B }
       dpi = $dpi; scale = $dpi / 96
       cloaked = [RigWin]::Cloaked($h)
-      onScreen = ([RigWin]::OnScreen([uint32]$P2, $true) -ne [IntPtr]::Zero)
-      drawnOnScreen = ([RigWin]::OnScreen([uint32]$P2, $false) -ne [IntPtr]::Zero)
-      foreground = $fg; isForeground = ($fg.hwnd -eq [int64]$h) -or ($fg.pid -eq [int64]$P2)
+      onScreen = ([RigWin]::OnScreen([uint32]$P2, $family, $true) -ne [IntPtr]::Zero)
+      drawnOnScreen = ([RigWin]::OnScreen([uint32]$P2, $family, $false) -ne [IntPtr]::Zero)
+      family = $family
+      foreground = $fg; isForeground = ($fg.hwnd -eq [int64]$h) -or ($fg.pid -eq [int64]$P2) -or ($family -contains [uint32]$fg.pid)
     })
   }
   'shot' {
@@ -201,6 +239,9 @@ switch ($Cmd) {
   'fg' { Out-Json (Fg) }
   'watch' {
     $pid_ = [uint32]$P1
+    $exe = $P3
+    if (-not (Ours $pid_ $exe)) { throw "pid $pid_ is not the rig's exe $exe" }
+    $family = Family $pid_
     $until = [DateTime]::UtcNow.AddMilliseconds([int]$P2)
     $seen = [ordered]@{}
     $bad = @()
@@ -209,6 +250,8 @@ switch ($Cmd) {
     while ([DateTime]::UtcNow -lt $until) {
       $f = Fg
       $looks++
+      # The WebView2 processes come and go: read again every 2 s or so.
+      if ($looks % 20 -eq 0) { $family = Family $pid_ }
       if (-not $seen.Contains("$($f.hwnd)")) {
         # A new foreground: its process and its parents, so a window of the rig's WebView2
         # processes counts as the rig's too.
@@ -225,18 +268,19 @@ switch ($Cmd) {
         $f.at = $looks
         $seen["$($f.hwnd)"] = $f
       }
-      if ($f.pid -eq $pid_) { $bad += "foreground was the rig's window $($f.hwnd)" }
-      $slip = [RigWin]::OnScreen($pid_, $true)
+      if ($f.pid -eq $pid_ -or $family -contains [uint32]$f.pid) { $bad += "foreground was the rig's window $($f.hwnd)" }
+      $slip = [RigWin]::OnScreen($pid_, $family, $true)
       if ($slip -ne [IntPtr]::Zero -and -not $slips.Contains("$slip")) { $slips["$slip"] = $looks }
-      $on = [RigWin]::OnScreen($pid_, $false)
+      $on = [RigWin]::OnScreen($pid_, $family, $false)
       if ($on -ne [IntPtr]::Zero) {
         $r = New-Object RigWin+RECT; [RigWin]::GetWindowRect($on, [ref]$r) | Out-Null
         $ex = [int64][RigWin]::GetWindowLongPtr($on, -20) -band 0xFFFFFFFF
-        $bad += "rig window $([int64]$on) on screen (title '$([RigWin]::Text($on))', class $([RigWin]::Class($on)), rect $($r.L),$($r.T),$($r.R),$($r.B), exstyle 0x$('{0:X8}' -f $ex))"
+        $bad += "rig window $([int64]$on) of pid $([RigWin]::Pid($on)) on screen (title '$([RigWin]::Text($on))', class $([RigWin]::Class($on)), rect $($r.L),$($r.T),$($r.R),$($r.B), exstyle 0x$('{0:X8}' -f $ex))"
       }
       if ($bad.Count) {
-        # Ended at once, by the pid this run launched: never left in front of him while node waits.
-        Stop-Process -Id $pid_ -Force -ErrorAction SilentlyContinue
+        # Ended at once, and only while the pid is still the exe this run launched: never left in
+        # front of him while node waits, never another process that took the pid over.
+        if (Ours $pid_ $exe) { Stop-Process -Id $pid_ -Force -ErrorAction SilentlyContinue }
         break
       }
       Start-Sleep -Milliseconds 100
