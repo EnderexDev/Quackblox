@@ -48,12 +48,15 @@ body.idle .setup-progress.endless i {
   }
 }
 
-.page {
-  overflow-y: auto;
-  padding: 22px 26px 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
+/* Each block of a screen is a loose panel. No backdrop-filter, transform or filter here or on
+   .screen: any of them would trap a sheet (position: fixed) opened from inside a block to that
+   block's box. A screen restyles its blocks under its root class (.screen-play section ...). */
+.screen section {
+  padding: 18px 20px 20px;
+  border-radius: var(--kit-r-panel);
+  background: var(--glass);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px var(--kit-shadow-color);
 }
 
 .block {

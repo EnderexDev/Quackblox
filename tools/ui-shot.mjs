@@ -6,8 +6,14 @@
 //
 //   node tools/ui-shot.mjs shot <scenario> <w> <h> <out.png> [steps]   one picture
 //   node tools/ui-shot.mjs eval <scenario> <js> [steps]                 the value of <js> after the steps
-//   node tools/ui-shot.mjs all <outdir> [--screens a,b,c]               every scenario at 980x700, 720x520
-//                                                                        and 1280x800, and the installer's
+//   node tools/ui-shot.mjs all <outdir> [--screens a,b,c] [steps]       every screen of the icon rail in every
+//                                                                        scenario at 980x700, 720x520 and
+//                                                                        1280x800 (<scenario>-<screen>-<w>x<h>.png),
+//                                                                        and the installer's; --screens picks some
+//                                                                        (play, groups, watch, hours, settings);
+//                                                                        the steps run after each screen is picked
+//
+// One screen in one picture: shot busy 980 700 watch.png --screen watch
 //   node tools/ui-shot.mjs list                                         the scenarios
 //
 // Scenarios (src/fixtures/scenarios.ts): empty, busy, trouble; the installer page: setup, setup-over,
@@ -46,6 +52,8 @@ const EDGE = [
   "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
 ].find((p) => p && existsSync(p));
 const MAIN = ["empty", "busy", "trouble"];
+/** The icon rail's screens (src/state.ts SCREENS), each one picked by its button's data-screen. */
+const SCREENS = ["play", "groups", "watch", "hours", "settings"];
 const SETUP = ["setup", "setup-over", "setup-error", "setup-update", "setup-installing", "setup-update-error"];
 const SIZES = [
   [980, 700],
@@ -413,6 +421,8 @@ async function runSteps(cdp, steps) {
         await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
         await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
         await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+        // A screen picked: the pointer leaves the rail, so its tooltip is not in the picture.
+        if (kind === "screen") await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
         await sleep(250);
         break;
       }
@@ -457,6 +467,27 @@ async function shot(cdp, out) {
   mkdirSync(dirname(resolve(out)), { recursive: true });
   writeFileSync(out, Buffer.from(r.data, "base64"));
   log("saved", out);
+}
+
+/** Nothing wider than the window: no page scrolling sideways, no piece of the frame reaching past
+ * the window's right edge, and none (nor the screen, which hides its sideways overflow) holding
+ * more than it shows. The page hides its own overflow, so the edges are read from the boxes. */
+async function checkOverflow(cdp, label) {
+  const over = await cdp.eval(`(() => {
+    const out = [];
+    const d = document.documentElement;
+    if (d.scrollWidth > innerWidth) out.push("page " + d.scrollWidth + " > " + innerWidth);
+    // The rail's own content is left out: its tooltips stick out of it on purpose.
+    for (const sel of [".app", ".topbar", ".rail", ".screen", ".dock", ".dock-actions", ".palette-btn"]) {
+      const el = document.querySelector(sel);
+      if (!el) continue;
+      const right = el.getBoundingClientRect().right;
+      if (right > innerWidth + 0.5) out.push(sel + " ends at " + Math.round(right) + " > " + innerWidth);
+      if (sel !== ".rail" && el.scrollWidth > el.clientWidth + 1) out.push(sel + " " + el.scrollWidth + " > " + el.clientWidth);
+    }
+    return out;
+  })()`);
+  if (over.length) problems.push(`${label}: wider than the window: ${over.join("; ")}`);
 }
 
 async function checkUnknown(cdp, scenario) {
@@ -545,7 +576,7 @@ async function main() {
   const { pos, steps, opts } = splitSteps(argv.slice(1));
   if (cmd === "shot" && pos.length !== 4) fail("usage: shot <scenario> <w> <h> <out.png> [steps]");
   if (cmd === "eval" && pos.length !== 2) fail("usage: eval <scenario> <js> [steps]");
-  if (cmd === "all" && pos.length !== 1) fail("usage: all <outdir> [--screens a,b,c]");
+  if (cmd === "all" && pos.length !== 1) fail("usage: all <outdir> [--screens a,b,c] [steps]");
   if (!["shot", "eval", "all"].includes(cmd)) fail(`unknown command ${cmd}`);
 
   startReaper();
@@ -587,12 +618,12 @@ async function main() {
           await load(cdp, base, scenario, w, h);
           if (first) await checkCoverage(cdp);
           first = false;
-          await runSteps(cdp, steps);
-          await shot(cdp, join(outDir, `${scenario}-${w}x${h}.png`));
-          for (const screen of opts.screens ?? []) {
-            await load(cdp, base, scenario, w, h);
-            await runSteps(cdp, [["screen", screen]]);
+          // One load per scenario and size; the screens are picked one after another on the rail.
+          for (const screen of opts.screens ?? SCREENS) {
+            if (!SCREENS.includes(screen)) fail(`no screen "${screen}"; there are: ${SCREENS.join(", ")}`);
+            await runSteps(cdp, [["screen", screen], ...steps]);
             await shot(cdp, join(outDir, `${scenario}-${screen}-${w}x${h}.png`));
+            await checkOverflow(cdp, `${scenario}-${screen}-${w}x${h}`);
           }
           await checkUnknown(cdp, scenario);
         }

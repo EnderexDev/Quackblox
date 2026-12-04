@@ -625,3 +625,55 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---- The top row: the game, and the day's two numbers beside it (below it in a narrow window) ---- */
+.play-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 12px;
+  align-items: start;
+}
+
+.play-numbers {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .play-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .play-numbers {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* A big thin number with a small label (played today, Roblox open). */
+.number-card {
+  justify-content: space-between;
+  min-height: 108px;
+}
+
+.number-label {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.number-big {
+  font-size: 40px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.number-big small {
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}

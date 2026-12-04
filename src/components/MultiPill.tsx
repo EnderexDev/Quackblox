@@ -1,3 +1,4 @@
+// The multi's state in the top bar, and the button that closes the Roblox holding it.
 import { api } from "../api";
 import { useT } from "../i18n";
 import { toast } from "../toast";
@@ -10,7 +11,8 @@ export function MultiPill({ active, autoClose, stuck }: { active: boolean | null
   return (
     <div className={`multi-pill ${active ? "on" : "wait"}`} title={active ? t.multiOnTitle : t.multiWaitTitle}>
       <span className="dot" />
-      {active ? t.multiOn : closing ? t.multiClosing : stuck ? t.multiStuck : t.multiBlocked}
+      {/* Its own box, so a narrow window cuts the text with an ellipsis and keeps the dot and the button. */}
+      <span className="multi-text">{active ? t.multiOn : closing ? t.multiClosing : stuck ? t.multiStuck : t.multiBlocked}</span>
       {!active && !closing && (
         <button className="pill-link" onClick={() => api.closeRobloxNow().catch(toast)}>
           {t.closeNow}

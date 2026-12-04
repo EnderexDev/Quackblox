@@ -444,6 +444,27 @@ const pt = {
   install: "Instalar",
   openQuackblox: "Abrir o Quackblox",
   tryAgain: "Tentar de novo",
+
+  // The frame: the icon rail, the screens, the dock of open Roblox windows
+  screenPlay: "Jogar",
+  screenGroups: "Grupos e perfis",
+  screenWatch: "Vigia",
+  screenHours: "Horas",
+  screenSettings: "Ajustes",
+  railLabel: "Telas do Quackblox",
+  cmdScreen: (name: string) => `Ir pra ${name}`,
+  dockLabel: "Roblox abertos",
+  dockCount: (n: number) => `${n} Roblox ${n === 1 ? "aberto" : "abertos"}`,
+  dockFocus: (name: string) => `Trazer a janela de ${name} pra frente`,
+  dockGrid: "Grade",
+  dockMinimize: "Minimizar outras",
+
+  // The Play screen's numbers
+  playedToday: "Jogado hoje",
+  robloxOpen: "Roblox abertos",
+
+  // The Settings screen
+  settingsGeneral: "Geral",
 };
 
 export type Texts = typeof pt;
@@ -862,6 +883,24 @@ const en: Texts = {
   install: "Install",
   openQuackblox: "Open Quackblox",
   tryAgain: "Try again",
+
+  screenPlay: "Play",
+  screenGroups: "Groups and profiles",
+  screenWatch: "Watch",
+  screenHours: "Hours",
+  screenSettings: "Settings",
+  railLabel: "Quackblox screens",
+  cmdScreen: (name) => `Go to ${name}`,
+  dockLabel: "Open Roblox",
+  dockCount: (n) => `${n} Roblox open`,
+  dockFocus: (name) => `Bring the window of ${name} forward`,
+  dockGrid: "Grid",
+  dockMinimize: "Minimize others",
+
+  playedToday: "Played today",
+  robloxOpen: "Roblox open",
+
+  settingsGeneral: "General",
 };
 
 const dicts = { pt, en };

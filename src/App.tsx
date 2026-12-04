@@ -1,30 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, on, type Account, type Clients, type Game, type Group, type Lists, type Plan, type Presence, type Profile, type Settings, type Stats, type Summary, type User } from "./api";
-import { ArrowUpIcon, CloseIcon, CommandIcon, FollowIcon, GlobeIcon, GridIcon, MinimizeIcon, PcIcon, PlusIcon, ScreenIcon, SlidersIcon, TrashIcon, UsersIcon } from "./components/icons";
-import { Toggle } from "./components/Toggle";
-import { APP_NAME, Logo } from "./components/Logo";
 import { notify, toast, Toasts } from "./toast";
 import { getLang, setLang, t as texts, useT, type Lang } from "./i18n";
 import { Palette, type Command } from "./components/Palette";
 import { print, ScreensSheet } from "./components/Screens";
 import { AccountSheet } from "./components/AccountSheet";
 import { FriendsSheet } from "./components/FriendsSheet";
-import { MultiPill } from "./components/MultiPill";
-import { AppContext, type Person } from "./state";
+import { TopBar } from "./components/TopBar";
+import { Rail } from "./components/Rail";
+import { Dock } from "./components/Dock";
+import { AppContext, SCREENS, screenName, type Person, type ScreenId } from "./state";
 import { gameArg, sameRecent } from "./lib/games";
-import { ago, fellText, labelOf } from "./lib/text";
+import { fellText, labelOf } from "./lib/text";
 import { extrasOf, NO_EXTRAS, NO_VIGIA, vigiaOf, type ExtrasSettings, type VigiaSettings } from "./lib/settings";
-import { GamePicker } from "./screens/play/GamePicker";
-import { AccountCard } from "./screens/play/AccountCard";
-import { OrganizeBlock } from "./screens/groups/Organize";
-import { VigiaBlock } from "./screens/watch/VigiaBlock";
-import { HistoryBlock } from "./screens/watch/HistoryBlock";
-import { ErrorLookup } from "./screens/watch/ErrorLookup";
-import { StatsBlock } from "./screens/hours/StatsBlock";
-import { ExtrasBlock } from "./screens/settings/ExtrasBlock";
-import { TransferBlock } from "./screens/settings/TransferBlock";
-import { UpdateLink } from "./screens/settings/UpdateLink";
-import { LanguageSwitch } from "./screens/settings/LanguageSwitch";
+import { Play } from "./screens/Play";
+import { Groups } from "./screens/Groups";
+import { Watch } from "./screens/Watch";
+import { Hours } from "./screens/Hours";
+import { Settings as SettingsScreen } from "./screens/Settings";
 
 const NO_CLIENTS: Clients = { clients: [], eco: [], rejoin: [], mute: [], restart: {}, places: [], others: 0 };
 /** What the bar under the app's name says: no Roblox open, some open, all in a game, one dropped. */
@@ -36,6 +29,8 @@ const CHEER_MS = 4000;
 const RECENTS_KEY = "quackblox.recents";
 const GAME_KEY = "quackblox.game";
 const SAME_SERVER_KEY = "quackblox.sameServer";
+/** The screen picked on the icon rail, kept between runs. */
+const SCREEN_KEY = "quackblox.screen";
 /** How often the accounts' presence is asked while the window has focus (15 in a row passed, 28/10/26). */
 const PRESENCE_MS = 20000;
 /** The window shows and has focus (body.idle comes from main.tsx); polls that only feed the screen wait otherwise. */
@@ -82,6 +77,14 @@ function useAppState() {
   const [friendsOf, setFriendsOf] = useState<{ key: string; name: string } | null>(null);
   const [lists, setLists] = useState<Lists>({ groups: [], profiles: [], schedule: [], favorites: [] });
   const [palette, setPalette] = useState(false);
+  const [screen, setScreenNow] = useState<ScreenId>(() => {
+    const saved = localStorage.getItem(SCREEN_KEY);
+    return SCREENS.find((s) => s === saved) ?? "play";
+  });
+  const setScreen = (s: ScreenId) => {
+    setScreenNow(s);
+    localStorage.setItem(SCREEN_KEY, s);
+  };
   /** The account whose settings sheet is open ("app" or a saved id). */
   const [settingsOf, setSettingsOf] = useState<string | null>(null);
   const alarmTimer = useRef<number | undefined>(undefined);
@@ -453,12 +456,6 @@ function useAppState() {
       .then((n) => notify(t.closedCount(n), "info"))
       .catch(toast);
   const openKeys = [...new Set(clients.clients.map((c) => c.account))];
-  const [confirmCloseAll, setConfirmCloseAll] = useState(false);
-  useEffect(() => {
-    if (!confirmCloseAll) return;
-    const timer = setTimeout(() => setConfirmCloseAll(false), 4000);
-    return () => clearTimeout(timer);
-  }, [confirmCloseAll]);
   const applyPlaces = () =>
     api
       .applyPlaces()
@@ -597,6 +594,7 @@ function useAppState() {
     }
     out.push({ id: "add", label: t.addAccount, run: () => api.addAccount().catch(toast) });
     out.push({ id: "lang", label: t.cmdLanguage, run: () => changeLanguage(getLang() === "en" ? "pt" : "en") });
+    for (const s of SCREENS) out.push({ id: `screen-${s}`, label: t.cmdScreen(screenName(t, s)), run: () => setScreen(s) });
     return out;
   };
 
@@ -615,6 +613,8 @@ function useAppState() {
   }, []);
   const changeStartup = (v: boolean) => api.setStartup(v).then(setStartup).catch(toast);
   const openPalette = () => setPalette(true);
+  /** An account's face by its key ("app" or a saved id). */
+  const avatarOf = (key: string) => (key === "app" ? (appUser ? avatars[appUser.id] : undefined) : avatars[Number(key)]);
 
   return {
     // The multi and the settings
@@ -626,7 +626,9 @@ function useAppState() {
     // Opening accounts
     busy, playingAll, playable, play, playAll, playGroup, runProfile, sameServer, toggleSameServer,
     // The open clients
-    clients, setClients, clientsOf, windowsOpen, openKeys, live, closeMany, applyPlaces, confirmCloseAll, setConfirmCloseAll, screenList,
+    clients, setClients, clientsOf, windowsOpen, openKeys, live, closeMany, applyPlaces, screenList, avatarOf,
+    // The screen picked on the icon rail
+    screen, setScreen,
     // Hours
     stats, setStats,
     // The top bar
@@ -639,265 +641,79 @@ function useAppState() {
 /** Everything a screen or the frame can read or call: see useAppState. */
 export type AppState = ReturnType<typeof useAppState>;
 
+const SCREEN_VIEWS: Record<ScreenId, () => React.ReactNode> = { play: Play, groups: Groups, watch: Watch, hours: Hours, settings: SettingsScreen };
+
 export default function App() {
   const t = useT();
   const app = useAppState();
-  const {
-    multi, stuck, startup, changeStartup, autoClose, hotkeys, vigia, extras, savingSettings, saveSettings, changeLanguage,
-    accounts, appUser, appError, appSaved, avatars, loadAccounts, remove, moveUp, dragHandlers, dragId, people,
-    game, recents, pickGame, forgetRecent, lists, saveLists,
-    busy, playingAll, playable, play, playAll, playGroup, runProfile, sameServer, toggleSameServer,
-    clients, setClients, clientsOf, windowsOpen, openKeys, live, closeMany, applyPlaces, confirmCloseAll, setConfirmCloseAll, screenList,
-    stats, setStats, mood, moodText, openPalette,
-    friendsOf, setFriendsOf, settingsOf, setSettingsOf, screens, setScreens, closeScreens, palette, setPalette, commands,
-  } = app;
-  const nameOf = app.nameOf;
+  const { accounts, appSaved, clients, clientsOf, setClients, loadAccounts, friendsOf, setFriendsOf, settingsOf, setSettingsOf, screens, screenList, closeScreens, palette, setPalette } = app;
+  const View = SCREEN_VIEWS[app.screen];
   return (
     <AppContext.Provider value={app}>
-  <>
-    <div className="aura" aria-hidden>
-      <div className="aura-blob a" />
-      <div className="aura-blob b" />
-      <div className="aura-blob c" />
-    </div>
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <Logo size={46} />
-          <div className="brand-text">
-            <span className="brand-name">{APP_NAME}</span>
-            <span className={`brand-mood ${mood}`}>{moodText}</span>
-          </div>
+      <div className="aura" aria-hidden>
+        <div className="aura-blob a" />
+        <div className="aura-blob b" />
+        <div className="aura-blob c" />
+      </div>
+      <div className={`app ${app.windowsOpen > 0 ? "docked" : ""}`}>
+        <TopBar />
+        <div className="shell">
+          <Rail />
+          {/* A new main per screen: each one opens at its top. Sheets never go in here (see shared.css). */}
+          <main key={app.screen} className={`screen screen-${app.screen}`} data-view={app.screen}>
+            <View />
+          </main>
         </div>
-        <MultiPill active={multi} autoClose={autoClose} stuck={stuck} />
-        <button className="round-btn palette-btn" onClick={openPalette} title={t.paletteButton} aria-label={t.paletteButton}>
-          <CommandIcon size={16} />
-        </button>
-        <LanguageSwitch onChange={changeLanguage} />
-      </header>
-
-      <main className="panel page">
-        <section className="block">
-          <div className="block-head">
-            <h2>{t.gameTitle}</h2>
-            <span className="muted small">{t.gameHint}</span>
-          </div>
-          <GamePicker
-            game={game}
-            recents={recents}
-            onPick={pickGame}
-            onForget={forgetRecent}
-            favorites={lists.favorites}
-            onFavorite={(name) =>
-              game &&
-              saveLists({ ...lists, favorites: [...lists.favorites, { id: crypto.randomUUID(), name, game: { ...game, jobId: null } }] }).then(
-                (ok) => ok && notify(t.favoriteSaved(name), "info"),
-              )
-            }
-            onUnfavorite={(f) => saveLists({ ...lists, favorites: lists.favorites.filter((x) => x.id !== f.id) })}
-          />
-        </section>
-
-        <section className="block">
-          <div className="block-head">
-            <h2>{t.accountsTitle}</h2>
-            <span className="muted small">{t.accountsHint}</span>
-            <label className="same-server" title={t.sameServerTitle}>
-              <Toggle on={sameServer} onChange={toggleSameServer} />
-              {t.sameServer}
-            </label>
-            <button className="pill-btn ghost" disabled={!game || playable < 2 || playingAll || multi !== true} onClick={playAll} title={t.playAllTitle}>
-              <UsersIcon size={16} /> {t.playAll}
-            </button>
-          </div>
-
-          {windowsOpen > 0 && (
-            <div className="windows-bar">
-              <span className="live-dot" />
-              <span className="windows-count">{t.windowsOpen(windowsOpen)}</span>
-              <button className="pill-btn ghost small" onClick={() => api.grid().then((n) => notify(t.gridDone(n), "info")).catch(toast)} title={t.gridTitle}>
-                <GridIcon size={15} /> {t.grid}
-              </button>
-              <button className="pill-btn ghost small" disabled={windowsOpen < 2} onClick={() => api.minimizeOthers().catch(toast)} title={t.minimizeOthersTitle}>
-                <MinimizeIcon size={15} /> {t.minimizeOthers}
-              </button>
-              <button className="pill-btn ghost small" onClick={() => setScreens(true)} title={t.screensTitle}>
-                <ScreenIcon size={15} /> {t.screens}
-              </button>
-              {clients.places.length > 0 && (
-                <button className="pill-btn ghost small" onClick={applyPlaces} title={t.applyPlacesTitle}>
-                  {t.applyPlaces}
-                </button>
-              )}
-              {openKeys.length > 0 && (
-                <button
-                  className={`pill-btn ghost small ${confirmCloseAll ? "danger" : ""}`}
-                  title={t.closeAllTitle}
-                  onClick={() => {
-                    if (!confirmCloseAll) return setConfirmCloseAll(true);
-                    setConfirmCloseAll(false);
-                    closeMany(openKeys);
-                  }}
-                >
-                  <CloseIcon size={15} /> {confirmCloseAll ? t.closeConfirm : t.closeAll}
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="cards">
-            <AccountCard
-              tag={
-                <>
-                  <PcIcon size={13} /> {t.robloxApp}
-                </>
-              }
-              user={appUser}
-              nickname={appSaved?.nickname}
-              color={appSaved?.color}
-              avatar={appUser ? avatars[appUser.id] : undefined}
-              sub={appError ?? (appUser ? t.appAccountSub : t.readingAppLogin)}
-              missing={!!appError}
-              busy={busy.has("app")}
-              canPlay={!!game && !!appUser}
-              onPlay={() => play("app")}
-              {...live("app")}
-              menu={
-                appUser
-                  ? [
-                      { icon: <FollowIcon size={16} />, label: t.followFriend, run: () => setFriendsOf({ key: "app", name: nameOf("app") }) },
-                      { icon: <SlidersIcon size={16} />, label: t.accountSettings, run: () => setSettingsOf("app") },
-                    ]
-                  : undefined
-              }
-            />
-            {accounts.map((a, i) => (
-              <AccountCard
-                key={a.id}
-                user={a}
-                nickname={a.nickname}
-                color={a.color}
-                avatar={avatars[a.id]}
-                sub={a.expired ? t.loginExpired : ago(a.lastPlayed, t)}
-                missing={a.expired}
-                busy={busy.has(String(a.id))}
-                canPlay={!!game && !a.expired}
-                onPlay={() => play(String(a.id))}
-                onRelogin={a.expired ? () => api.addAccount().catch(toast) : undefined}
-                {...live(String(a.id), i)}
-                dragId={a.id}
-                dragging={dragId === a.id}
-                dragHandlers={dragHandlers(a)}
-                menu={[
-                  { icon: <SlidersIcon size={16} />, label: t.accountSettings, run: () => setSettingsOf(String(a.id)) },
-                  ...(a.expired ? [] : [{ icon: <FollowIcon size={16} />, label: t.followFriend, run: () => setFriendsOf({ key: String(a.id), name: labelOf(a) }) }]),
-                  ...(a.expired ? [] : [{ icon: <GlobeIcon size={16} />, label: t.openSite, run: () => api.openSite(String(a.id)).catch(toast) }]),
-                  ...(i > 0 ? [{ icon: <ArrowUpIcon size={16} />, label: t.moveUp, run: () => moveUp(a, i) }] : []),
-                  { icon: <TrashIcon size={16} />, label: t.removeAccount, run: () => remove(a), danger: true },
-                ]}
-              />
-            ))}
-            <button className="card add-card" onClick={() => api.addAccount().catch(toast)}>
-              <span className="add-icon">
-                <PlusIcon size={22} />
-              </span>
-              <span className="add-title">{t.addAccount}</span>
-              <span className="muted small">{t.addAccountHint}</span>
-            </button>
-          </div>
-        </section>
-
-        <OrganizeBlock
-          lists={lists}
-          onSave={saveLists}
-          people={people}
-          game={game}
-          eco={clients.eco}
-          sameServer={sameServer}
-          running={playingAll}
-          multi={multi}
-          onPlayGroup={playGroup}
-          onRunProfile={runProfile}
-          open={openKeys}
-          onClose={closeMany}
+        {app.windowsOpen > 0 && <Dock />}
+      </div>
+      {friendsOf && (
+        <FriendsSheet
+          account={friendsOf.key}
+          name={friendsOf.name}
+          onClose={() => setFriendsOf(null)}
+          onPick={(g, friend) => {
+            app.pickGame(g);
+            setFriendsOf(null);
+            notify(t.friendPicked(friend));
+          }}
         />
-        <VigiaBlock settings={vigia} saving={savingSettings} onSave={saveSettings} />
-        <HistoryBlock people={people} />
-        <ExtrasBlock phone={extras.phone} richPresence={extras.richPresence} saving={savingSettings} onSave={saveSettings} />
-        <StatsBlock accounts={accounts} appUser={appUser} stats={stats} setStats={setStats} />
-        <TransferBlock />
-        <ErrorLookup />
-      </main>
-
-      <footer className="footer">
-        <label className="footer-toggle">
-          <Toggle on={startup} onChange={changeStartup} />
-          {t.startWithWindows}
-        </label>
-        <label className="footer-toggle" title={t.autoCloseTitle}>
-          <Toggle
-            on={autoClose}
-            disabled={savingSettings}
-            onChange={(v) => saveSettings({ autoClose: v })}
-          />
-          {t.autoClose}
-        </label>
-        <label className="footer-toggle" title={t.hotkeysTitle}>
-          <Toggle on={hotkeys} disabled={savingSettings} onChange={(v) => saveSettings({ hotkeys: v })} />
-          {t.hotkeys}
-        </label>
-        <UpdateLink />
-      </footer>
-    </div>
-    {friendsOf && (
-      <FriendsSheet
-        account={friendsOf.key}
-        name={friendsOf.name}
-        onClose={() => setFriendsOf(null)}
-        onPick={(g, friend) => {
-          pickGame(g);
-          setFriendsOf(null);
-          notify(t.friendPicked(friend));
-        }}
-      />
-    )}
-    {settingsOf && (
-      <AccountSheet
-        key={settingsOf}
-        account={settingsOf === "app" ? appSaved : accounts.find((a) => String(a.id) === settingsOf)}
-        isApp={settingsOf === "app"}
-        name={nameOf(settingsOf)}
-        restart={clients.restart[settingsOf] ?? 0}
-        placeSaved={clients.places.includes(settingsOf)}
-        hasWindow={clientsOf(settingsOf).some((c) => c.window)}
-        onRestart={(h) => api.setRestart(settingsOf, h).then(setClients).catch(toast)}
-        onSavePlace={() =>
-          api
-            .savePlace(settingsOf)
-            .then((c) => {
-              setClients(c);
-              notify(t.placeSaved, "info");
-            })
-            .catch(toast)
-        }
-        onForgetPlace={() => api.forgetPlace(settingsOf).then(setClients).catch(toast)}
-        onLabel={(a, nickname, color) =>
-          api
-            .setLabel(a.id, nickname, color)
-            .then(() => loadAccounts())
-            .then(() => true)
-            .catch((e) => {
-              toast(e);
-              return false;
-            })
-        }
-        onClose={() => setSettingsOf(null)}
-      />
-    )}
-    {screens && <ScreensSheet screens={screenList} onClose={closeScreens} />}
-    {palette && <Palette commands={commands()} onClose={() => setPalette(false)} />}
-    <Toasts />
-  </>
+      )}
+      {settingsOf && (
+        <AccountSheet
+          key={settingsOf}
+          account={settingsOf === "app" ? appSaved : accounts.find((a) => String(a.id) === settingsOf)}
+          isApp={settingsOf === "app"}
+          name={app.nameOf(settingsOf)}
+          restart={clients.restart[settingsOf] ?? 0}
+          placeSaved={clients.places.includes(settingsOf)}
+          hasWindow={clientsOf(settingsOf).some((c) => c.window)}
+          onRestart={(h) => api.setRestart(settingsOf, h).then(setClients).catch(toast)}
+          onSavePlace={() =>
+            api
+              .savePlace(settingsOf)
+              .then((c) => {
+                setClients(c);
+                notify(t.placeSaved, "info");
+              })
+              .catch(toast)
+          }
+          onForgetPlace={() => api.forgetPlace(settingsOf).then(setClients).catch(toast)}
+          onLabel={(a, nickname, color) =>
+            api
+              .setLabel(a.id, nickname, color)
+              .then(() => loadAccounts())
+              .then(() => true)
+              .catch((e) => {
+                toast(e);
+                return false;
+              })
+          }
+          onClose={() => setSettingsOf(null)}
+        />
+      )}
+      {screens && <ScreensSheet screens={screenList} onClose={closeScreens} />}
+      {palette && <Palette commands={app.commands()} onClose={() => setPalette(false)} />}
+      <Toasts />
     </AppContext.Provider>
   );
 }

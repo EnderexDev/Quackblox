@@ -3,6 +3,7 @@
 // needs App.tsx to change for a new look.
 import { createContext, useContext } from "react";
 import type { AppState } from "./App";
+import type { Texts } from "./i18n";
 
 export type { AppState };
 
@@ -12,6 +13,10 @@ export type Person = { key: string; name: string; avatar?: string };
 /** The screens of the icon rail, in its order (Settings sits at the bottom). */
 export const SCREENS = ["play", "groups", "watch", "hours", "settings"] as const;
 export type ScreenId = (typeof SCREENS)[number];
+
+/** A screen's name, as the rail, the top bar and the palette say it. */
+export const screenName = (t: Texts, s: ScreenId) =>
+  ({ play: t.screenPlay, groups: t.screenGroups, watch: t.screenWatch, hours: t.screenHours, settings: t.screenSettings })[s];
 
 export const AppContext = createContext<AppState | null>(null);
 
