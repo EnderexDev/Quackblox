@@ -3,13 +3,13 @@
 # activates a window or changes the foreground. Prints one JSON object.
 #   win-rig.ps1 find <pid>                      the rig's main window (top level, title Quackblox)
 #   win-rig.ps1 state <hwnd> <pid>              visible, minimized, maximized, styles, rects, dpi, foreground
-#   win-rig.ps1 shot <hwnd> <out.png> [client]  PrintWindow flag 2 (PW_RENDERFULLCONTENT)
+#   win-rig.ps1 shot <hwnd> <out.png> [client] [page.png]  PrintWindow flag 2, the client area from page.png when given
 #   win-rig.ps1 hit <hwnd> <x> <y>              WM_NCHITTEST by SendMessageTimeout, x y in physical px from the window's top left
 #   win-rig.ps1 size <hwnd> <w> <h>             client area of w x h logical px, no move, no activation, no z-order change
 #   win-rig.ps1 sys <hwnd> <min|max|restore|close>   posts WM_SYSCOMMAND (close: WM_CLOSE)
 #   win-rig.ps1 fg                              the foreground window and its process
 #   win-rig.ps1 watch <pid> <ms>                foreground every 100 ms for ms; flags any rig window in front or on screen
-param([string]$Cmd, [string]$P1, [string]$P2, [string]$P3)
+param([string]$Cmd, [string]$P1, [string]$P2, [string]$P3, [string]$P4)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 if (-not ('RigWin' -as [type])) {
@@ -84,18 +84,27 @@ public static class RigWin {
     return r;
   }
 
-  public static void Shot(IntPtr h, string path, bool client) {
+  // The frame from PrintWindow; the client area from `page` (the page's own DevTools capture)
+  // when given: PrintWindow of the WebView2 content left white streaks and once a missing button
+  // (measured 04/12/26), the DevTools capture of the same moment had neither.
+  public static void Shot(IntPtr h, string path, bool client, string page) {
     RECT w; GetWindowRect(h, out w);
+    RECT c; GetClientRect(h, out c);
+    var p = new System.Drawing.Point(0, 0); ClientToScreen(h, ref p);
     var bmp = new System.Drawing.Bitmap(w.R - w.L, w.B - w.T);
     using (var g = System.Drawing.Graphics.FromImage(bmp)) {
       var dc = g.GetHdc();
       PrintWindow(h, dc, 2);
       g.ReleaseHdc(dc);
+      if (!string.IsNullOrEmpty(page)) {
+        using (var img = System.Drawing.Image.FromFile(page)) {
+          g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+          g.DrawImage(img, new System.Drawing.Rectangle(p.X - w.L, p.Y - w.T, c.R, c.B));
+        }
+      }
     }
     System.Drawing.Rectangle crop;
     if (client) {
-      RECT c; GetClientRect(h, out c);
-      var p = new System.Drawing.Point(0, 0); ClientToScreen(h, ref p);
       crop = new System.Drawing.Rectangle(p.X - w.L, p.Y - w.T, c.R, c.B);
     } else {
       // Without the invisible resize borders Windows 11 keeps around a framed window.
@@ -156,7 +165,7 @@ switch ($Cmd) {
     })
   }
   'shot' {
-    [RigWin]::Shot((ToHwnd $P1), [IO.Path]::GetFullPath($P2), $P3 -eq 'client')
+    [RigWin]::Shot((ToHwnd $P1), [IO.Path]::GetFullPath($P2), $P3 -eq 'client', $P4)
     Out-Json @{ saved = [IO.Path]::GetFullPath($P2) }
   }
   'hit' {

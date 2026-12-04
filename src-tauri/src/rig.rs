@@ -16,7 +16,8 @@
 //   subclass keeps it off screen: a move that would touch a monitor lands at one spot off screen
 //   nearest the primary monitor (so its scale is kept), nothing activates it or changes its
 //   z-order, a window that still reaches a monitor (a maximize does) is sent back at once, and it
-//   keeps WS_EX_NOACTIVATE whatever style the app sets later;
+//   keeps WS_EX_NOACTIVATE whatever style the app sets later; a drag or resize by the frame is
+//   refused (Windows' move loop would follow the real mouse) and logged as "rig: drag";
 // - any other top-level window the process shows is cloaked and sent off screen by a WinEvent hook.
 //
 // A rig build (identifier "dev.enderex.quackblox.rig", set by tools/win-rig.mjs) refuses to start
@@ -31,7 +32,7 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, M
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, GA_ROOT, GWL_EXSTYLE, GetAncestor, GetWindowLongPtrW, GetWindowRect, MA_NOACTIVATE, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
+    EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, HTBOTTOMRIGHT, HTCAPTION, IsWindowVisible, WM_NCLBUTTONDOWN, WM_SYSCOMMAND, GetWindowLongPtrW, GetWindowRect, MA_NOACTIVATE, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
     WS_EX_LAYERED, WS_EX_TRANSPARENT, STYLESTRUCT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
     WINDOWPOS, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WS_EX_NOACTIVATE,
 };
@@ -201,9 +202,21 @@ unsafe extern "system" fn other_window(_hook: HWINEVENTHOOK, _event: u32, hwnd: 
     let _ = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak as *const i32 as *const _, 4) };
     let mut r = RECT::default();
     if unsafe { GetWindowRect(hwnd, &mut r) }.is_ok() && on_a_monitor(&r) {
+        let mut class = [0u16; 64];
+        let n = unsafe { GetClassNameW(hwnd, &mut class) }.max(0) as usize;
+        let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
+        let visible = unsafe { IsWindowVisible(hwnd) }.as_bool();
         let (x, y) = spot();
         let _ = unsafe { SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
-        eprintln!("rig: another window {:?} at {},{} cloaked and sent off screen", hwnd.0, r.left, r.top);
+        eprintln!(
+            "rig: another window {:?} ({}, style {style:#010x}, ex {ex:#010x}, visible {visible}) at {},{} {}x{} cloaked and sent off screen",
+            hwnd.0,
+            String::from_utf16_lossy(&class[..n]),
+            r.left,
+            r.top,
+            r.right - r.left,
+            r.bottom - r.top
+        );
     }
 }
 
@@ -252,6 +265,17 @@ unsafe extern "system" fn keep_away(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
             style.styleNew |= WS_EX_NOACTIVATE.0;
         }
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        // A drag or a resize by the frame (a drag region's start_dragging posts WM_NCLBUTTONDOWN
+        // with HTCAPTION) would start Windows' modal move loop, which follows the real mouse.
+        // Refused and logged, so a test can still see that the drag was asked for.
+        WM_NCLBUTTONDOWN if (HTCAPTION..=HTBOTTOMRIGHT).contains(&(wparam.0 as u32)) => {
+            eprintln!("rig: drag or resize by the frame (hit {}) refused", wparam.0);
+            return LRESULT(0);
+        }
+        WM_SYSCOMMAND if matches!(wparam.0 & 0xFFF0, 0xF000 | 0xF010) => {
+            eprintln!("rig: system move or size ({:#x}) refused", wparam.0);
+            return LRESULT(0);
+        }
         _ => {}
     }
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }

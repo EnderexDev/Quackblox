@@ -16,7 +16,7 @@
 //   node tools/win-rig.mjs start              builds this worktree once (shared target dir), launches, prints pid, hwnd, port
 //   node tools/win-rig.mjs eval "<js>"        evaluates in the page through DevTools (promises awaited), prints the value
 //   node tools/win-rig.mjs click "<selector>" a real mouse press and release at the element's center (CDP, no OS mouse)
-//   node tools/win-rig.mjs shot <out.png> [client]   PrintWindow flag 2 of the window (frame included; 'client' crops it)
+//   node tools/win-rig.mjs shot <out.png> [client]   the window: frame by PrintWindow flag 2, page by DevTools ('client' crops)
 //   node tools/win-rig.mjs state              visible, minimized, maximized, style bits, rects, dpi, foreground
 //   node tools/win-rig.mjs hit <x> <y> [css]  WM_NCHITTEST at a point from the window's top left (physical px >= 0, or css px)
 //   node tools/win-rig.mjs size <w> <h>       client area in logical px (980 700, 720 520, 1280 800), no activation
@@ -369,7 +369,20 @@ switch (cmd) {
   case "shot": {
     const s = needState();
     if (!a) die("shot <out.png> [client]");
-    console.log(JSON.stringify(ps("shot", s.hwnd, resolve(a), b === "client" ? "client" : "")));
+    // The page through DevTools (device pixels), laid over the client area of PrintWindow's frame.
+    const page = join(s.runDir, `page-${Date.now()}.png`);
+    const c2 = await cdp(s.port);
+    try {
+      const r = await c2.send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(page, Buffer.from(r.data, "base64"));
+    } finally {
+      c2.close();
+    }
+    try {
+      console.log(JSON.stringify(ps("shot", s.hwnd, resolve(a), b === "client" ? "client" : "full", page)));
+    } finally {
+      rmSync(page, { force: true });
+    }
     break;
   }
   case "state": {
