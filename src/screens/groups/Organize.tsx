@@ -203,7 +203,10 @@ export function OrganizeBlock(p: {
             className="pill-btn ghost small"
             disabled={profiles.length === 0}
             title={profiles.length ? undefined : t.slotNeedsProfile}
-            onClick={() => save((l) => ({ schedule: [...l.schedule, { id: newId(), profile: l.profiles[0].id, minute: 9 * 60, days: [], on: false, last: "", action: "open" }] }))}
+            // A delete of the last profile may still be in the queue: then no time is added.
+            onClick={() =>
+              save((l) => (l.profiles.length ? { schedule: [...l.schedule, { id: newId(), profile: l.profiles[0].id, minute: 9 * 60, days: [], on: false, last: "", action: "open" }] } : {}))
+            }
           >
             <PlusIcon size={14} /> {t.newSlot}
           </button>
@@ -213,16 +216,7 @@ export function OrganizeBlock(p: {
         {schedule.map((slot) => (
           <div key={slot.id} className="slot-row" data-slot={slot.id}>
             <ClockIcon size={16} />
-            <input
-              type="time"
-              className="slot-time"
-              aria-label={t.slotTime}
-              value={hhmm(slot.minute)}
-              onChange={(e) => {
-                const m = minuteOf(e.target.value);
-                if (m !== null) saveSlot(slot.id, (s) => ({ ...s, minute: m }));
-              }}
-            />
+            <SlotTime minute={slot.minute} label={t.slotTime} onSave={(m) => saveSlot(slot.id, (s) => ({ ...s, minute: m }))} />
             <div className="slot-days" role="group">
               {t.days.map((d, i) => {
                 const onDay = slot.days.includes(i);
@@ -306,6 +300,67 @@ export function OrganizeBlock(p: {
         />
       )}
     </>
+  );
+}
+
+/** A slot's time. The field keeps what he types: tied to the saved lists, it went back to the old
+ *  time until the save answered, which broke typing the hour's two digits. It saves 700 ms after
+ *  the last change, or at once when it loses the focus; a failed save shows the saved time again. */
+function SlotTime(p: { minute: number; label: string; onSave: (minute: number) => Promise<boolean> }) {
+  const [text, setText] = useState(hhmm(p.minute));
+  const editing = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pending = useRef<string | null>(null);
+  const saved = useRef(p.minute);
+  const saving = useRef(0);
+  const onSave = useRef(p.onSave);
+  onSave.current = p.onSave;
+  /** Back to the saved time, unless he is typing or a change is still on its way. */
+  const settle = () => {
+    if (!editing.current && pending.current === null && saving.current === 0) setText(hhmm(saved.current));
+  };
+  useEffect(() => {
+    saved.current = p.minute;
+    settle();
+  }, [p.minute]);
+  const flush = () => {
+    clearTimeout(timer.current);
+    const v = pending.current;
+    pending.current = null;
+    const m = v === null ? null : minuteOf(v);
+    if (m === null || m === saved.current) return settle();
+    saving.current++;
+    onSave
+      .current(m)
+      .then((ok) => {
+        // Saved: the lists bring this minute on the next render; no flash of the old time first.
+        if (ok) saved.current = m;
+      })
+      .finally(() => {
+        saving.current--;
+        settle();
+      });
+  };
+  // A change still waiting when the screen closes is saved, not dropped.
+  useEffect(() => () => flush(), []);
+  return (
+    <input
+      type="time"
+      className="slot-time"
+      aria-label={p.label}
+      value={text}
+      onFocus={() => (editing.current = true)}
+      onBlur={() => {
+        editing.current = false;
+        flush();
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        pending.current = e.target.value;
+        clearTimeout(timer.current);
+        timer.current = setTimeout(flush, 700);
+      }}
+    />
   );
 }
 
