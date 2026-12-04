@@ -1,5 +1,7 @@
 /* The installer window (Setup.tsx), copied from Quackify: a yellow aura in a small frameless
-   window, a bar to drag it by, the duck in the middle. */
+   window, a bar to drag it by (data-tauri-drag-region on the bar and its title), the duck in the
+   middle. In the new look: the close is the kit's window button (.window-controls .kit-icon-btn
+   .close, red on hover), the folder and the shortcut one loose rounded panel (.kit-panel). */
 
 .setup {
   height: 100vh;
@@ -9,14 +11,16 @@
     radial-gradient(ellipse 70% 60% at 50% 42%, color-mix(in srgb, var(--accent) 26%, transparent) 0, transparent 70%),
     var(--bg);
   user-select: none;
+  /* Nothing behind the panel to blur but the aura. */
+  --kit-blur: none;
 }
 
 .setup-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 40px;
-  padding: 0 8px 0 16px;
+  height: var(--kit-titlebar-h);
+  padding: 0 7px 0 16px;
   flex-shrink: 0;
 }
 
@@ -26,29 +30,17 @@
   color: var(--muted);
 }
 
-.setup-close {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--r-sm);
-  color: var(--muted);
-  transition: background var(--t-fast), color var(--t-fast);
-}
-
-.setup-close:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
 .setup-body {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* safe: a state taller than the window (a long error) grows down and scrolls, never past the bar. */
+  justify-content: safe center;
   gap: 10px;
-  padding: 0 40px 32px;
+  padding: 0 40px 24px;
+  min-height: 0;
+  overflow-y: auto;
   text-align: center;
   animation: page-in var(--t-slow) var(--ease-out);
 }
@@ -58,9 +50,9 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 104px;
-  height: 104px;
-  margin-bottom: 4px;
+  width: 92px;
+  height: 92px;
+  flex: none;
   color: var(--accent);
   filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.35));
 }
@@ -88,9 +80,9 @@
 
 .setup h1 {
   margin: 0;
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
@@ -140,26 +132,32 @@
   }
 }
 
+/* The folder and the desktop shortcut: two rows of one loose panel, a hairline between them. */
 .setup-options {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   width: 100%;
   margin-top: 10px;
+  padding: 2px 0;
 }
 
 .setup-option {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 48px;
-  padding: 0 8px 0 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--glass);
+  min-height: 50px;
+  padding: 0 10px 0 16px;
   font-size: 13px;
   color: var(--text);
   text-align: left;
+}
+
+.setup-option + .setup-option {
+  border-top: 1px solid var(--line);
+}
+
+label.setup-option {
+  cursor: pointer;
 }
 
 .setup-option > span:first-child {
@@ -198,7 +196,8 @@
   }
 }
 
-/* From Quackify's other sheets, which the installer window leans on. */
+/* From Quackify's other sheets, which the installer window leans on. Under .setup: the main
+   window loads this stylesheet too. */
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -212,7 +211,7 @@
   }
 }
 
-.primary {
+.setup .primary {
   height: 48px;
   padding: 0 28px;
   border-radius: 24px;
@@ -223,12 +222,12 @@
   transition: transform var(--t-fast), background var(--t-fast);
 }
 
-.primary:not(:disabled):hover {
+.setup .primary:not(:disabled):hover {
   background: var(--accent-2);
   transform: scale(1.03);
 }
 
-.secondary {
+.setup .secondary {
   height: 48px;
   padding: 0 28px;
   border-radius: 24px;
@@ -237,11 +236,11 @@
   border: 1px solid var(--muted);
 }
 
-.secondary:hover {
+.setup .secondary:hover {
   border-color: var(--text);
 }
 
-.pill-button {
+.setup .pill-button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -256,7 +255,7 @@
   white-space: nowrap;
 }
 
-.pill-button:hover {
+.setup .pill-button:hover {
   color: var(--text);
   background: var(--surface-3);
 }

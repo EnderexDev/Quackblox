@@ -140,10 +140,13 @@ export function Setup() {
         <span className="setup-bar-title" data-tauri-drag-region>
           {updating ? t.setupUpdateTitle : t.setupInstallTitle}
         </span>
+        {/* The kit's window button (red on hover). Gone while it works: closing is refused then. */}
         {!busy && (
-          <button className="setup-close" aria-label={t.close} onClick={close}>
-            <CloseIcon size={14} />
-          </button>
+          <div className="window-controls">
+            <button className="kit-icon-btn close setup-close" aria-label={t.close} title={t.close} onClick={close}>
+              <CloseIcon size={14} />
+            </button>
+          </div>
         )}
       </header>
 
@@ -162,7 +165,7 @@ export function Setup() {
 
         {/* Also after a failed install: a folder it could not write to can be changed before trying again. */}
         {!updating && (stage.kind === "ready" || stage.kind === "error") && (
-          <div className="setup-options">
+          <div className="setup-options kit-panel">
             <div className="setup-option">
               <FolderIcon size={16} />
               <span className="setup-path" title={dir}>

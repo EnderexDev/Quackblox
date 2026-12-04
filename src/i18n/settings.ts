@@ -41,6 +41,7 @@ export const pt = {
 
   // Footer
   startWithWindows: "Iniciar com o Windows",
+  startWithWindowsHint: "Quando o Windows liga, o Quackblox abre na bandeja, sem a janela.",
   autoClose: "Fechar sozinho o Roblox que trava o multi",
   autoCloseTitle: "Quando um Roblox aberto antes do Quackblox trava o multi, ele é fechado sozinho",
   hotkeys: "Atalhos Ctrl+Shift",
@@ -53,6 +54,7 @@ export const pt = {
 
   // The Settings screen
   settingsGeneral: "Geral",
+  aboutTitle: "Sobre",
 };
 
 export const en: typeof pt = {
@@ -95,6 +97,7 @@ export const en: typeof pt = {
 
   // Footer
   startWithWindows: "Start with Windows",
+  startWithWindowsHint: "When Windows starts, Quackblox opens in the tray, without the window.",
   autoClose: "Close the Roblox that blocks the multi on its own",
   autoCloseTitle: "When a Roblox opened before Quackblox blocks the multi, it gets closed on its own",
   hotkeys: "Ctrl+Shift hotkeys",
@@ -107,4 +110,5 @@ export const en: typeof pt = {
 
   // The Settings screen
   settingsGeneral: "General",
+  aboutTitle: "About",
 };

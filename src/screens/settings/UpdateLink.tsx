@@ -4,7 +4,8 @@ import { APP_NAME } from "../../components/Logo";
 import { useT } from "../../i18n";
 import { checkForUpdate, installUpdate, useUpdate } from "../../update";
 
-/** The version, and the update: ask for one, or install the one found. */
+/** The About card: the version as a big thin number, and the update: ask for one, or install the
+ *  one found (the main action then, in the accent). */
 export function UpdateLink() {
   const t = useT();
   const u = useUpdate();
@@ -12,18 +13,27 @@ export function UpdateLink() {
   useEffect(() => {
     getVersion().then(setVersion);
   }, []);
+  const found = u.kind === "available" || u.kind === "starting";
   return (
-    <span className="muted small" title={t.trayTitle}>
-      {APP_NAME} {version} ·{" "}
-      {u.kind === "available" || u.kind === "starting" ? (
-        <button className="update-link available" disabled={u.kind === "starting"} onClick={installUpdate}>
-          {u.kind === "starting" ? t.updateStarting : t.updateTo(u.version)}
-        </button>
-      ) : (
-        <button className="update-link" disabled={u.kind === "checking"} onClick={() => checkForUpdate()}>
-          {u.kind === "checking" ? t.checking : t.checkUpdate}
-        </button>
-      )}
-    </span>
+    <div className="kit-card settings-card block about">
+      <div className="set-head">
+        <h2>{t.aboutTitle}</h2>
+      </div>
+      <div className="about-row">
+        <div className="kit-stat">
+          <span className="kit-stat-label">{APP_NAME}</span>
+          <span className="kit-stat-value">{version}</span>
+        </div>
+        {found ? (
+          <button className="pill-btn small update-link available" disabled={u.kind === "starting"} onClick={installUpdate}>
+            {u.kind === "starting" ? t.updateStarting : t.updateTo(u.version)}
+          </button>
+        ) : (
+          <button className="pill-btn ghost small update-link" disabled={u.kind === "checking"} onClick={() => checkForUpdate()}>
+            {u.kind === "checking" ? t.checking : t.checkUpdate}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

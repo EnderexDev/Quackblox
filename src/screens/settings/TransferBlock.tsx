@@ -43,16 +43,16 @@ export function TransferBlock() {
     });
   };
   return (
-    <section className="block transfer">
-      <div className="block-head">
+    <div className="kit-card settings-card block transfer">
+      <div className="set-head">
         <h2>{t.transferTitle}</h2>
+        <p className="set-hint">{t.transferHint}</p>
       </div>
-      <span className="muted small">{t.transferHint}</span>
-      <form className="job-paste webhook" onSubmit={(e) => e.preventDefault()}>
+      <form className="set-fields" onSubmit={(e) => e.preventDefault()}>
         <input type="password" value={password} placeholder={t.transferPassword} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         <input type="password" value={again} placeholder={t.transferPassword2} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" />
       </form>
-      <div className="vigia-row">
+      <div className="set-actions">
         <button className="pill-btn small" disabled={working || !password} onClick={save}>
           {working ? t.transferWorking : t.transferExport}
         </button>
@@ -60,7 +60,7 @@ export function TransferBlock() {
           {t.transferImport}
         </button>
       </div>
-      <span className="muted small warn">{t.transferWarn}</span>
-    </section>
+      <p className="set-note warn">{t.transferWarn}</p>
+    </div>
   );
 }
