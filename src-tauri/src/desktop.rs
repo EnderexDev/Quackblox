@@ -70,6 +70,10 @@ pub fn quit(app: &AppHandle) {
 }
 
 pub fn show_window(app: &AppHandle) {
+    // The test rig (rig.rs) never brings its window forward.
+    if crate::rig::on() {
+        return;
+    }
     if let Some(w) = app.get_webview_window("main") {
         show(&w);
         let _ = w.unminimize();

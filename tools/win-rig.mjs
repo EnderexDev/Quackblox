@@ -1,0 +1,395 @@
+#!/usr/bin/env node
+// Test only: the real Quackblox window, inert and off screen, for what a browser cannot show (the
+// frame, the window buttons, the hit test at the edges, close to tray). The owner's own Quackblox
+// and Roblox clients keep running on this PC: this rig never touches them.
+//
+// The exe runs with QUACKBLOX_RIG=<run id> (src-tauri/src/rig.rs): identifier
+// dev.enderex.quackblox.rig.<id> (its own empty data folders, no single-instance lock), none of
+// the services (no multi, no Roblox ended, no hotkeys, no phone port, no Discord, no tray, no
+// autostart), the commands that could touch a Roblox window or open anything refused, and the main
+// window created off screen at -25000,-25000, shown without activation, kept there and kept
+// WS_EX_NOACTIVATE by a subclass (maximize and restore included).
+//
+//   node tools/win-rig.mjs start              builds this worktree once (shared target dir), launches, prints pid, hwnd, port
+//   node tools/win-rig.mjs eval "<js>"        evaluates in the page through DevTools (promises awaited), prints the value
+//   node tools/win-rig.mjs click "<selector>" a real mouse press and release at the element's center (CDP, no OS mouse)
+//   node tools/win-rig.mjs shot <out.png> [client]   PrintWindow flag 2 of the window (frame included; 'client' crops it)
+//   node tools/win-rig.mjs state              visible, minimized, maximized, style bits, rects, dpi, foreground
+//   node tools/win-rig.mjs hit <x> <y> [css]  WM_NCHITTEST at a point from the window's top left (physical px, or css px)
+//   node tools/win-rig.mjs size <w> <h>       client area in logical px (980 700, 720 520, 1280 800), no activation
+//   node tools/win-rig.mjs sys <min|max|restore|close>   WM_SYSCOMMAND posted to the window (close: WM_CLOSE, close to tray)
+//   node tools/win-rig.mjs stop               ends only the processes this run started, deletes its data folders
+//
+// Each worktree has its own run (state in <root>/state). Root: QUACKBLOX_RIG_ROOT or
+// D:/dev-cache/quackblox-rig, holding the shared cargo target dir, one folder per run (the exe
+// copy and its log), and the build lock (build and copy-out under it, so a parallel worker's build
+// never lands between them). Cargo runs with --jobs at half the logical cores.
+//
+// Never run the app any other way during the redesign (npm run app:dev, tauri dev, an exe): a
+// normal start takes the multi's mutex, sweeps Roblox processes, registers hotkeys and comes to
+// the front.
+import { spawn, spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { availableParallelism } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(process.env.QUACKBLOX_RIG_ROOT ?? "D:/dev-cache/quackblox-rig");
+const target = join(root, "target");
+const statePath = join(root, "state", createHash("sha1").update(repo.toLowerCase()).digest("hex").slice(0, 16) + ".json");
+const lockDir = join(root, "build.lock");
+const ps1 = join(repo, "tools", "win-rig.ps1");
+const IDENT = "dev.enderex.quackblox.rig";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const die = (msg) => {
+  console.error(`win-rig: ${msg}`);
+  process.exit(1);
+};
+
+function ps(...args) {
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ps1, ...args.map(String)], { encoding: "utf8", windowsHide: true });
+  if (r.status !== 0) throw new Error(`win-rig.ps1 ${args[0]}: ${(r.stderr || r.stdout).trim()}`);
+  return JSON.parse(r.stdout.trim().split("\n").pop());
+}
+
+function psAsync(...args) {
+  return new Promise((ok, fail) => {
+    const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ps1, ...args.map(String)], { windowsHide: true });
+    let out = "";
+    let err = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err += d));
+    p.on("close", (code) => (code === 0 ? ok(JSON.parse(out.trim().split("\n").pop())) : fail(new Error(err || out))));
+  });
+}
+
+const readState = () => (existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : null);
+const needState = () => readState() ?? die("no rig running for this worktree (node tools/win-rig.mjs start)");
+
+/** The process by pid, only while it is still the exe this run launched (a pid can be reused). */
+function ours(pid, exe) {
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}").ExecutablePath`], { encoding: "utf8", windowsHide: true });
+  return r.stdout.trim().toLowerCase() === exe.toLowerCase();
+}
+
+/** WebView2 processes whose command line names this run's identifier (its data folder). */
+function runProcesses(ident) {
+  const r = spawnSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", `@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.ProcessId -ne $PID -and $_.CommandLine -like '*${ident}*' } | ForEach-Object { $_.ProcessId }) -join ','`],
+    { encoding: "utf8", windowsHide: true },
+  );
+  return r.stdout.trim().split(",").filter(Boolean).map(Number).filter((p) => p !== process.pid);
+}
+
+function freePort() {
+  return new Promise((ok) => {
+    const s = createServer();
+    s.listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => ok(port));
+    });
+  });
+}
+
+// ---- DevTools ---------------------------------------------------------------------------------
+
+async function page(port) {
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+  const p = targets.find((t) => t.type === "page" && t.url.includes("tauri.localhost"));
+  if (!p) throw new Error("no Quackblox page on the DevTools port yet");
+  return p;
+}
+
+async function cdp(port) {
+  const ws = new WebSocket((await page(port)).webSocketDebuggerUrl);
+  await new Promise((ok, fail) => {
+    ws.addEventListener("open", ok, { once: true });
+    ws.addEventListener("error", () => fail(new Error("DevTools socket did not open")), { once: true });
+  });
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && pending.has(m.id)) {
+      pending.get(m.id)(m);
+      pending.delete(m.id);
+    }
+  });
+  const send = (method, params = {}) =>
+    new Promise((ok, fail) => {
+      const n = ++id;
+      pending.set(n, (m) => (m.error ? fail(new Error(`${method}: ${m.error.message}`)) : ok(m.result)));
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  return { send, close: () => ws.close() };
+}
+
+async function evaluate(port, expression) {
+  const c = await cdp(port);
+  try {
+    const r = await c.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  } finally {
+    c.close();
+  }
+}
+
+// ---- build ------------------------------------------------------------------------------------
+
+async function lock() {
+  mkdirSync(root, { recursive: true });
+  for (let waited = 0; ; waited += 2000) {
+    try {
+      mkdirSync(lockDir);
+      writeFileSync(join(lockDir, "pid"), String(process.pid));
+      return;
+    } catch {
+      let holder = 0;
+      try {
+        holder = Number(readFileSync(join(lockDir, "pid"), "utf8")) || 0;
+      } catch {}
+      let alive = false;
+      try {
+        process.kill(holder, 0);
+        alive = holder > 0;
+      } catch {}
+      if (!alive && waited >= 4000) {
+        rmSync(lockDir, { recursive: true, force: true });
+        continue;
+      }
+      if (waited % 30000 === 0) console.error(`win-rig: waiting for another worker's build (pid ${holder})`);
+      if (waited > 30 * 60 * 1000) die("the build lock was held for 30 minutes");
+      await sleep(2000);
+    }
+  }
+}
+
+async function build(runDir) {
+  const jobs = Math.max(1, Math.floor(availableParallelism() / 2));
+  const conf = join(runDir, "rig.conf.json");
+  writeFileSync(conf, JSON.stringify({ identifier: IDENT, productName: "Quackblox Rig" }));
+  await lock();
+  try {
+    console.error(`win-rig: building ${repo} into ${target} (--jobs ${jobs})`);
+    const t0 = Date.now();
+    const cli = join(repo, "node_modules", "@tauri-apps", "cli", "tauri.js");
+    if (!existsSync(cli)) die("node_modules missing in this worktree: run npm ci first");
+    const r = spawnSync(process.execPath, [cli, "build", "--debug", "--no-bundle", "--config", conf], {
+      cwd: repo,
+      stdio: ["ignore", "inherit", "inherit"],
+      env: { ...process.env, CARGO_TARGET_DIR: target, CARGO_BUILD_JOBS: String(jobs), QUACKBLOX_RIG: "" },
+      windowsHide: true,
+    });
+    if (r.status !== 0) die(`build failed (exit ${r.status})`);
+    const exe = join(runDir, "quackblox-rig.exe");
+    copyFileSync(join(target, "debug", "quackblox.exe"), exe);
+    console.error(`win-rig: built in ${Math.round((Date.now() - t0) / 1000)} s`);
+    return exe;
+  } finally {
+    rmSync(lockDir, { recursive: true, force: true });
+  }
+}
+
+// ---- commands ---------------------------------------------------------------------------------
+
+async function start() {
+  const old = readState();
+  if (old && ours(old.pid, old.exe)) die(`a rig already runs for this worktree (pid ${old.pid}); stop it first`);
+  const id = "r" + Date.now().toString(36) + randomBytes(3).toString("hex");
+  const ident = `${IDENT}.${id}`;
+  const runDir = join(root, "runs", id);
+  mkdirSync(runDir, { recursive: true });
+  mkdirSync(dirname(statePath), { recursive: true });
+  const exe = await build(runDir);
+  const port = await freePort();
+  const fgBefore = ps("fg");
+  const log = join(runDir, "app.log");
+  const out = openSync(log, "a");
+  // Detached: a debug build is a console program, and DETACHED_PROCESS gives it no console window.
+  // Not windowsHide: its first ShowWindow would turn into SW_HIDE.
+  const child = spawn(exe, [], {
+    cwd: runDir,
+    detached: true,
+    stdio: ["ignore", out, out],
+    env: {
+      ...process.env,
+      QUACKBLOX_RIG: id,
+      // Occlusion off: a window far from every monitor still paints.
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows`,
+    },
+  });
+  child.unref();
+  const state = {
+    id,
+    pid: child.pid,
+    exe,
+    port,
+    hwnd: 0,
+    repo,
+    runDir,
+    log,
+    ident,
+    appData: join(process.env.APPDATA, ident),
+    localAppData: join(process.env.LOCALAPPDATA, ident),
+    started: new Date().toISOString(),
+  };
+  writeFileSync(statePath, JSON.stringify(state, null, 1));
+  // Watches the foreground while the window is born; ends the rig if it is ever in front or on screen.
+  let watchedEarly = null;
+  const watch = psAsync("watch", child.pid, 15000).then((w) => (watchedEarly = w));
+  let ready = false;
+  for (let i = 0; i < 120 && !ready; i++) {
+    await sleep(500);
+    if (watchedEarly?.violations.length) break;
+    if (child.exitCode !== null) break;
+    try {
+      if (!state.hwnd) state.hwnd = ps("find", child.pid).hwnd;
+      ready = state.hwnd && (await evaluate(port, "document.readyState === 'complete' && !!document.querySelector('#root')?.children.length"));
+    } catch {}
+  }
+  writeFileSync(statePath, JSON.stringify(state, null, 1));
+  const watched = await watch;
+  if (watched.violations.length) {
+    stopRun(state);
+    die(`stopped: ${watched.violations.join("; ")}`);
+  }
+  if (!ready) {
+    stopRun(state);
+    die(`the window did not load (log: ${log})`);
+  }
+  const s = ps("state", state.hwnd, state.pid);
+  const fgAfter = ps("fg");
+  console.log(
+    JSON.stringify(
+      {
+        pid: state.pid,
+        hwnd: state.hwnd,
+        port,
+        id,
+        scale: s.scale,
+        rect: s.rect,
+        onScreen: s.onScreen,
+        foreground: { before: fgBefore.hwnd, after: fgAfter.hwnd, seen: watched.foregrounds.map((f) => f.hwnd), rigWasForeground: false },
+        dataFolders: [state.appData, state.localAppData],
+        log,
+      },
+      null,
+      1,
+    ),
+  );
+}
+
+function stopRun(state) {
+  const ended = [];
+  if (ours(state.pid, state.exe)) {
+    spawnSync("taskkill", ["/PID", String(state.pid), "/T", "/F"], { windowsHide: true });
+    ended.push(state.pid);
+  }
+  // WebView2 processes of this run left behind (their command line names its data folder).
+  for (let i = 0; i < 10; i++) {
+    const left = runProcesses(state.ident);
+    if (!left.length) break;
+    for (const p of left) {
+      try {
+        process.kill(p);
+        ended.push(p);
+      } catch {}
+    }
+    spawnSync("powershell.exe", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 500"], { windowsHide: true });
+  }
+  const removed = [];
+  // Exactly the folders this run recorded, never a pattern.
+  for (const dir of [state.appData, state.localAppData, state.runDir]) {
+    if (!dir || !dir.includes(state.id)) continue;
+    for (let i = 0; i < 20 && existsSync(dir); i++) {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        spawnSync("powershell.exe", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 500"], { windowsHide: true });
+      }
+    }
+    removed.push({ dir, gone: !existsSync(dir) });
+  }
+  rmSync(statePath, { force: true });
+  return { ended: [...new Set(ended)], left: runProcesses(state.ident), removed };
+}
+
+const [cmd, a, b, c] = process.argv.slice(2);
+switch (cmd) {
+  case "start":
+    await start();
+    break;
+  case "eval": {
+    const s = needState();
+    const v = await evaluate(s.port, a);
+    console.log(typeof v === "string" ? v : JSON.stringify(v, null, 1));
+    break;
+  }
+  case "click": {
+    const s = needState();
+    const c2 = await cdp(s.port);
+    try {
+      const r = await c2.send("Runtime.evaluate", {
+        returnByValue: true,
+        expression: `(() => { const e = document.querySelector(${JSON.stringify(a)}); if (!e) return null; e.scrollIntoView({ block: "center", inline: "center" });
+          const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const top = document.elementFromPoint(x, y);
+          return { x, y, tag: e.tagName, text: (e.innerText || e.getAttribute("aria-label") || "").trim().slice(0, 80), covered: !!top && top !== e && !e.contains(top) ? (top.className || top.tagName) : null }; })()`,
+      });
+      const at = r.result.value;
+      if (!at) die(`nothing matches ${a}`);
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+        await c2.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+      }
+      console.log(JSON.stringify({ clicked: a, ...at }));
+    } finally {
+      c2.close();
+    }
+    break;
+  }
+  case "shot": {
+    const s = needState();
+    if (!a) die("shot <out.png> [client]");
+    console.log(JSON.stringify(ps("shot", s.hwnd, resolve(a), b === "client" ? "client" : "")));
+    break;
+  }
+  case "state": {
+    const s = needState();
+    console.log(JSON.stringify({ pid: s.pid, port: s.port, ...ps("state", s.hwnd, s.pid) }, null, 1));
+    break;
+  }
+  case "hit": {
+    const s = needState();
+    let [x, y] = [Number(a), Number(b)];
+    if (c === "css") {
+      // CSS px of the page: the client area's offset in the window, then the scale.
+      const st = ps("state", s.hwnd, s.pid);
+      x = Math.round(st.client.left - st.rect.left + x * st.scale);
+      y = Math.round(st.client.top - st.rect.top + y * st.scale);
+    }
+    console.log(JSON.stringify(ps("hit", s.hwnd, x, y)));
+    break;
+  }
+  case "size": {
+    const s = needState();
+    console.log(JSON.stringify(ps("size", s.hwnd, a, b)));
+    break;
+  }
+  case "sys": {
+    const s = needState();
+    console.log(JSON.stringify(ps("sys", s.hwnd, a)));
+    break;
+  }
+  case "stop": {
+    const s = needState();
+    console.log(JSON.stringify(stopRun(s), null, 1));
+    break;
+  }
+  default:
+    die("commands: start, eval, click, shot, state, hit, size, sys, stop (see the top of tools/win-rig.mjs)");
+}

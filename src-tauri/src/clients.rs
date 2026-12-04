@@ -451,6 +451,10 @@ fn session_of(pid: u32) -> Option<u32> {
 
 /// Every Roblox player process running, with its parent's pid.
 fn player_procs() -> Vec<(u32, u32)> {
+    // The test rig (rig.rs) sees no Roblox at all, so nothing in it can reach one.
+    if crate::rig::on() {
+        return vec![];
+    }
     let Ok(snap) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else { return vec![] };
     let mut out = vec![];
     let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
@@ -928,6 +932,10 @@ pub fn start(app: &AppHandle) {
     };
     clients.save(&clients.list.lock().unwrap());
     app.manage(clients);
+    // The test rig (rig.rs) keeps the list for the commands but never looks at a Roblox.
+    if crate::rig::on() {
+        return;
+    }
 
     let app = app.clone();
     std::thread::spawn(move || {
