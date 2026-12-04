@@ -322,9 +322,18 @@ fn on_a_monitor(r: &RECT) -> bool {
     !unsafe { MonitorFromRect(r, MONITOR_DEFAULTTONULL) }.is_invalid()
 }
 
+/// Sets the main window's DWM cloak again (a no-op when it is already set).
+fn recloak(hwnd: HWND) {
+    let cloak: i32 = 1;
+    let _ = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak as *const i32 as *const _, 4) };
+}
+
 unsafe extern "system" fn keep_away(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, _data: usize) -> LRESULT {
     match msg {
         WM_WINDOWPOSCHANGING => {
+            // Cloaked again before every move: a minimize drops the cloak (measured 04/12/26),
+            // and a maximize after it reached the primary monitor at -9,-9 before being sent back.
+            recloak(hwnd);
             let pos = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
             pos.flags |= SWP_NOACTIVATE | SWP_NOZORDER;
             // Only a move that would touch a monitor is changed: one that stays off screen (a
@@ -350,6 +359,7 @@ unsafe extern "system" fn keep_away(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
         }
         // The last line: whatever moved it onto a monitor, it goes back at once.
         WM_WINDOWPOSCHANGED => {
+            recloak(hwnd);
             let mut r = RECT::default();
             if unsafe { GetWindowRect(hwnd, &mut r) }.is_ok() && on_a_monitor(&r) {
                 eprintln!("rig: the window reached a monitor at {},{}; sent back", r.left, r.top);
