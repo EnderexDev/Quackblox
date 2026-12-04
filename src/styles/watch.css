@@ -1,6 +1,7 @@
 /* The Watch screen (src/screens/Watch.tsx): the vigia's three cards, the drop history panel, the
-   error code card. Every new rule sits under .screen-watch; .ram-limit and .error-lookup are only
-   used here. */
+   error code card. A class shared with another stylesheet (.vigia-row, .history-row, .block-head,
+   .webhook, .kit-corner-btn) is restyled under .screen-watch; the classes born here (.vigia-card,
+   .vigia-why, .history-*, .ram-limit, .error-*) are used by this screen alone. */
 
 /* ---- The title above the cards: no panel of its own ---- */
 .screen-watch .watch-head {
