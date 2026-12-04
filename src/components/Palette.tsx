@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { SearchIcon } from "./icons";
+import { useWindowModal } from "./WindowControls";
 
 export type Command = { id: string; label: string; hint?: string; run: () => void };
 
@@ -17,6 +18,8 @@ function matches(c: Command, words: string[]) {
 
 export function Palette({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
   const t = useT();
+  // Over the whole window: the window's buttons and drag area stay above it (kit).
+  useWindowModal();
   const [text, setText] = useState("");
   const [pointed, setAt] = useState(0);
   const list = useRef<HTMLDivElement>(null);

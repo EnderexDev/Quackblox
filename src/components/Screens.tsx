@@ -6,6 +6,7 @@ import { api } from "../api";
 import { useT } from "../i18n";
 import { notify, toast } from "../toast";
 import { CloseIcon } from "./icons";
+import { useWindowModal } from "./WindowControls";
 
 /** Between two pictures of one window (measured: the plan of phase 5). */
 const LIVE_MS = 250;
@@ -67,6 +68,8 @@ function Tile({ screen }: { screen: Screen }) {
 }
 
 export function ScreensSheet({ screens, onClose }: { screens: Screen[]; onClose: () => void }) {
+  // Over the whole window: the window's buttons and drag area stay above it (kit).
+  useWindowModal();
   const t = useT();
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
