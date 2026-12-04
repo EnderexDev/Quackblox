@@ -3,11 +3,6 @@
    .webhook, .kit-corner-btn) is restyled under .screen-watch; the classes born here (.vigia-card,
    .vigia-why, .history-*, .ram-limit, .error-*) are used by this screen alone. */
 
-/* ---- The title above the cards: no panel of its own ---- */
-.screen-watch .watch-head {
-  padding: 4px 6px 0;
-}
-
 /* ---- The vigia: the notices across the top, logins and memory side by side under them ---- */
 .vigia-cards {
   display: grid;

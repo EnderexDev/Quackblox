@@ -4,17 +4,6 @@
    lays them out and draws what the kit lacks. New rules sit under .screen-play; the two sheets this
    screen opens render outside it (App.tsx) and carry .play-sheet instead. */
 
-/* ---- Title ---- */
-/* Room under the line for the g of "Jogar" (overflow clips at the kit's line-height). */
-.screen-play .play-title {
-  flex: none;
-  margin: 4px 0 0 4px;
-  padding-bottom: 0.15em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ---- The top row: the game, and the day's two numbers beside it (below it when narrow) ---- */
 .screen-play .play-top {
   flex: none;

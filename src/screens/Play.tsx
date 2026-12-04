@@ -2,6 +2,7 @@
 // two numbers in a row of cards, then the accounts as cards (3 a row at 980 wide).
 import { api } from "../api";
 import { ArrowUpIcon, FollowIcon, GlobeIcon, PcIcon, PlusIcon, SlidersIcon, TrashIcon, UsersIcon } from "../components/icons";
+import { ScreenTitle } from "../components/ScreenTitle";
 import { Toggle } from "../components/Toggle";
 import { useT } from "../i18n";
 import { playedToday } from "../lib/hours";
@@ -20,9 +21,7 @@ export function Play() {
   const minutes = Math.floor((today % 3600) / 60);
   return (
     <>
-      <h1 className="kit-title play-title">
-        {t.playTitle} <span className="kit-dim">{t.playTitleDim(app.playable)}</span>
-      </h1>
+      <ScreenTitle lead={t.playTitle} dim={t.playTitleDim(app.playable)} />
 
       <div className="play-top">
         <div className="kit-card play-game">

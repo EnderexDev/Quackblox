@@ -7,7 +7,8 @@ export const pt = {
   loginsFine: "Todos os logins salvos estão valendo",
 
   // The watch (rejoin, notices, logins)
-  vigiaTitle: "Vigia",
+  watchTitle: "Vigia",
+  watchTitleDim: "das contas",
   vigiaHint: "O que fazer quando uma conta cai. Fechar a janela do Roblox nunca conta como queda.",
   vigiaNotices: "Avisos",
   vigiaLogins: "Logins",
@@ -57,7 +58,8 @@ export const en: typeof pt = {
   loginsFine: "Every saved login still works",
 
   // The watch (rejoin, notices, logins)
-  vigiaTitle: "Watch",
+  watchTitle: "Watch",
+  watchTitleDim: "over the accounts",
   vigiaHint: "What to do when an account drops. Closing a Roblox window never counts as a drop.",
   vigiaNotices: "Notices",
   vigiaLogins: "Logins",

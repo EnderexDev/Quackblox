@@ -65,6 +65,30 @@ body.idle .setup-progress.endless i {
   gap: 14px;
 }
 
+/* A screen's big title (components/ScreenTitle.tsx), the same place and size on the five screens:
+   the kit's .kit-title, room under the line for a g (overflow clips at the kit's line-height),
+   and the screen's hint under it. */
+.screen-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 4px 4px 0;
+}
+
+.screen-head .kit-title {
+  padding-bottom: 0.15em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen-head .screen-hint {
+  max-width: 640px;
+  line-height: 1.45;
+}
+
 .block-head {
   display: flex;
   align-items: baseline;

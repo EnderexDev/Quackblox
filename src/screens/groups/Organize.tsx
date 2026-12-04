@@ -8,6 +8,7 @@ import { ClockIcon, CloseIcon, LeafIcon, MoreIcon, PlayIcon, PlusIcon, SlidersIc
 import { useT } from "../../i18n";
 import type { Person } from "../../state";
 import { toast } from "../../toast";
+import { ScreenTitle } from "../../components/ScreenTitle";
 import { useWindowModal } from "../../components/WindowControls";
 
 const newId = () => crypto.randomUUID();
@@ -95,12 +96,7 @@ export function OrganizeBlock(p: {
 
   return (
     <>
-      <div className="org-top">
-        <h1 className="kit-title">
-          {t.orgTitleLead} <span className="kit-dim">{t.orgTitleDim}</span>
-        </h1>
-        <p className="muted small org-hint">{t.orgHint}</p>
-      </div>
+      <ScreenTitle lead={t.orgTitleLead} dim={t.orgTitleDim} hint={t.orgHint} />
 
       <h2 className="org-head">{t.groups}</h2>
       <div className="org-grid" data-org="groups">
