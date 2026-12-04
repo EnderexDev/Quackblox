@@ -883,16 +883,13 @@
 /* ---- The two sheets this screen opens (account settings, friends playing) ----
    A loose rounded panel, the close on its corner button, the choices as a pill row. */
 .sheet.play-sheet {
-  position: relative;
   gap: 10px;
   padding: 20px;
   border-radius: 22px;
-  overflow-y: auto;
 }
 
 .play-sheet .sheet-head {
-  min-height: 28px;
-  padding-right: 36px;
+  min-height: 30px;
 }
 
 .play-sheet .sheet-head h3 {
@@ -900,11 +897,6 @@
   font-weight: 650;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
-}
-
-.play-sheet .sheet-head .kit-corner-btn {
-  top: 16px;
-  right: 16px;
 }
 
 .play-sheet .sheet-input {
@@ -920,7 +912,5 @@
   margin: 0 -6px;
 }
 
-/* A sheet taller than the window scrolls; its rows keep their height instead of squeezing. */
-.play-sheet > * {
-  flex-shrink: 0;
-}
+/* A sheet taller than the window scrolls in its .sheet-body (shared.css), its rows keeping their
+   height, and its head with the close stays in view. */

@@ -485,11 +485,11 @@ function Sheet(p: { title: string; onClose: () => void; children: React.ReactNod
       <div className="sheet org-sheet" role="dialog" aria-label={p.title}>
         <div className="sheet-head">
           <h3>{p.title}</h3>
-          <button className="round-btn small-btn" onClick={p.onClose} aria-label={t.close}>
-            <CloseIcon size={16} />
+          <button className="kit-icon-btn" onClick={p.onClose} aria-label={t.close} title={t.close}>
+            <CloseIcon size={14} />
           </button>
         </div>
-        {p.children}
+        <div className="sheet-body">{p.children}</div>
       </div>
     </div>,
     document.body,

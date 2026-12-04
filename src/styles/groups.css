@@ -304,13 +304,13 @@
 .org-sheet {
   gap: 12px;
   width: min(540px, 100%);
-  max-height: min(86vh, 100%);
+  max-height: min(86vh, var(--sheet-room));
   padding: 18px 20px 20px;
   border-radius: var(--kit-r-panel);
 }
 
-/* Every row keeps its height; the accounts take what is left and scroll. */
-.org-sheet > * {
+/* Every row keeps its height and the body scrolls under the head (shared.css .sheet-body). */
+.org-sheet .sheet-body > * {
   flex: none;
 }
 

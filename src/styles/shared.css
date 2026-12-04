@@ -435,30 +435,35 @@ body.idle .setup-progress.endless i {
 }
 
 /* ---- Friends of an account, in a sheet over the window ---- */
+/* Every sheet and the palette sit below the title band (the window's buttons stay over it,
+   WindowLayer), 12px clear of it; --sheet-room is the height left to them. */
 .sheet-backdrop {
+  --sheet-room: calc(100vh - var(--kit-titlebar-h) - 12px - 24px);
   position: fixed;
   inset: 0;
   z-index: 20;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: calc(var(--kit-titlebar-h) + 12px) 24px 24px;
   background: var(--scrim);
   animation: rise var(--t-fast) var(--ease-out);
 }
 
 /* Every sheet: a loose panel of the kit's radius over the scrim. Its head is the title and, last,
-   the close: the kit's small square button (<button class="kit-icon-btn"> with a 14px CloseIcon),
-   as ScreensSheet does. */
+   the close: the kit's small square button (<button class="kit-icon-btn" aria-label title> with a
+   14px CloseIcon), the same in every sheet. What follows the head sits in .sheet-body, which
+   scrolls when the sheet is taller than the window (an account's at 720x520): the head and its
+   close stay in view. */
 .sheet {
   display: flex;
   flex-direction: column;
   gap: 14px;
   width: min(520px, 100%);
-  max-height: 80vh;
+  max-height: min(80vh, var(--sheet-room));
   padding: 18px;
-  /* A sheet taller than the window (an account's at 720x520) scrolls inside its panel; a list
-     that scrolls on its own (the palette's, the wall) still shrinks first. */
-  overflow-y: auto;
+  /* A list that scrolls on its own (the palette's, the wall) shrinks; anything else scrolls in
+     .sheet-body. */
+  overflow: hidden;
   border-radius: var(--kit-r-panel);
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--blur-popup);
@@ -468,9 +473,29 @@ body.idle .setup-progress.endless i {
 }
 
 .sheet-head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* Everything under the head: the part that scrolls. Its rows keep their height (a list that
+   scrolls on its own, like the wall, still shrinks: its own rule). The 8px of padding on its sides
+   and foot, taken back by the margins, keep a hover background or a focus ring that reaches past
+   a row from being cut by the scroll box. */
+.sheet-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  margin: 0 -8px -8px;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+}
+
+.sheet-body > * {
+  flex-shrink: 0;
 }
 
 .sheet-head h3 {
@@ -579,13 +604,13 @@ body.idle .setup-progress.endless i {
 
 .palette-backdrop {
   place-items: start center;
-  padding-top: 12vh;
+  padding-top: max(12vh, calc(var(--kit-titlebar-h) + 12px));
 }
 
 .palette {
   gap: 8px;
   width: min(560px, 100%);
-  max-height: 64vh;
+  max-height: min(64vh, var(--sheet-room));
   padding: 10px;
 }
 
@@ -643,10 +668,12 @@ body.idle .setup-progress.endless i {
 /* ---- Live screens (camera wall) and the phone page's pairing ---- */
 .screens-sheet {
   width: min(1100px, 100%);
-  max-height: 88vh;
+  max-height: min(88vh, var(--sheet-room));
 }
 
 .screen-wall {
+  flex-shrink: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 12px;
