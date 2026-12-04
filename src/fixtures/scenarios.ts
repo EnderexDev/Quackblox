@@ -280,6 +280,27 @@ function trouble(): World {
   };
 }
 
+/** Twelve saved accounts on top of busy's: the Play screen's list long enough to scroll. */
+function crowd(): World {
+  const w = busy();
+  const t = now();
+  const extra = [
+    ["Plumagem", "Plumagem Prata", "#cbd5e1"],
+    ["BicoLaranja", "Bico Laranja", "#fb923c"],
+    ["NadaRapido", "Nada Rápido", "#22d3ee"],
+    ["PenugemX", "Penugem X", ""],
+    ["GrasnaAlto", "Grasna Alto", "#facc15"],
+    ["AsaQuebrada_3", "Asa Quebrada", ""],
+    ["LagoNorte", "Lago do Norte", "#818cf8"],
+  ] as const;
+  extra.forEach(([name, display, color], i) => {
+    const a = account(9300001 + i, name, display, { color, lastPlayed: t - (i + 1) * 7 * HOUR });
+    w.accounts.push(a);
+    w.avatars[a.id] = avatar(display, "#e2e8f0", color || "#64748b");
+  });
+  return w;
+}
+
 function setup(info: Partial<SetupInfo>, extra: Partial<NonNullable<World["setup"]>> = {}): World {
   return {
     ...empty(),
@@ -293,6 +314,8 @@ export const SCENARIOS: Record<string, () => World> = {
   empty,
   busy,
   trouble,
+  /** busy with twelve saved accounts (the Play screen's long list). */
+  crowd,
   /** The installer, first install. Instalar leads to "done", Alterar picks a folder. */
   setup: () => setup({}),
   /** The installer over a Quackblox already there. */
