@@ -1,5 +1,14 @@
-/* Tokens and base copied from Quackify, so both apps share one look; app.css is Quackblox's own. */
+/* Tokens and base copied from Quackify, so both apps share one look; kit.css is the Quack apps'
+   shared kit (copied unchanged from Quackify), the rest is Quackblox's own: the shared pieces, the
+   frame, then one stylesheet per screen (each restyles only under its screen's root class). */
 @import "./tokens.css";
 @import "./base.css";
-@import "./app.css";
+@import "./kit.css";
+@import "./shared.css";
+@import "./frame.css";
+@import "./play.css";
+@import "./groups.css";
+@import "./watch.css";
+@import "./hours.css";
+@import "./settings.css";
 @import "./setup.css";

@@ -1,0 +1,652 @@
+/* The pieces every screen uses: panels' blocks, buttons, cards, toggles, toasts, sheets, the
+   palette, the camera wall, the rows and inputs several screens share. A screen restyles one of
+   them under its own root class (.screen-play, .screen-watch...), never here. */
+
+/* Every endless animation stops while the window has no focus or is minimized (body.idle, set
+   in main.tsx): each running one makes WebView2 draw every frame. A new endless animation gets
+   its selector here. One-shot ones (rise, page-in) stay out, or a notice shown meanwhile would
+   wait on its first frame. */
+body.idle .multi-pill.wait .dot,
+body.idle .live-line.starting .live-dot,
+body.idle .live-line.down .live-dot,
+body.idle .pill-btn.waiting,
+body.idle .setup-logo.busy::before,
+body.idle .setup-progress.endless i {
+  animation-play-state: paused;
+}
+
+.lang-switch {
+  display: flex;
+  gap: 2px;
+  height: 32px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+
+.lang-switch button {
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+}
+
+.lang-switch button:hover:not(.on) {
+  color: var(--text);
+}
+
+.lang-switch button.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.page {
+  overflow-y: auto;
+  padding: 22px 26px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.block-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.block-head h2 {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.4px;
+}
+
+.block-head .pill-btn {
+  margin-left: auto;
+  align-self: center;
+}
+
+.footer-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* ---- Buttons ---- */
+.round-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+  transition:
+    color var(--t-fast),
+    background var(--t-fast);
+}
+
+.round-btn:not(:disabled):hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.round-btn.small-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  transition:
+    transform var(--t-fast) var(--ease-out),
+    background var(--t-fast);
+}
+
+.pill-btn:not(:disabled):hover {
+  background: var(--accent-2);
+  transform: scale(1.03);
+}
+
+.pill-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.pill-btn.ghost {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.pill-btn.ghost:not(:disabled):hover {
+  background: var(--surface-3);
+}
+
+.pill-btn.wide {
+  width: 100%;
+}
+
+.game-icon {
+  flex: none;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  background: var(--surface-3);
+  box-shadow: var(--shadow-cover);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  text-align: left;
+  animation: rise var(--t-mid) var(--ease-out);
+  transition:
+    background var(--t-fast),
+    transform var(--t-fast) var(--ease-out);
+}
+
+.card:hover {
+  background: var(--surface-3);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.warn {
+  color: var(--accent-2);
+}
+
+/* ---- Toggle (Quackify's) ---- */
+.toggle {
+  flex: none;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--surface-3);
+  transition: background 0.15s;
+}
+
+.toggle.on {
+  background: var(--accent);
+}
+
+.toggle-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.toggle.on .toggle-knob {
+  transform: translateX(18px);
+  background: var(--on-accent);
+}
+
+/* ---- Toasts ---- */
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 54px;
+  z-index: 50;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 560px;
+  padding: 10px 16px 10px 10px;
+  border-radius: var(--r-pill);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--blur-popup);
+  backdrop-filter: var(--blur-popup);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-popup);
+  font-weight: 600;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: rise var(--t-mid) var(--ease-out);
+}
+
+.toast-action {
+  margin-left: 6px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.toast-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 800;
+  background: var(--green);
+  color: #062a1d;
+}
+
+.toast.info .toast-icon {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.toast.error .toast-icon {
+  background: var(--danger);
+  color: #2a0606;
+}
+
+.pill-btn.small {
+  height: 30px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  gap: 6px;
+}
+
+.live-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--surface-3);
+}
+
+.swatch.none {
+  background: repeating-linear-gradient(45deg, var(--surface-3) 0 3px, transparent 3px 6px);
+}
+
+.swatch.on {
+  border-color: var(--text);
+}
+
+.pill-btn.danger {
+  color: var(--danger);
+}
+
+/* The Watch screen's history rows. Kept here, before .stats-row, where app.css had it: .stats-row
+   comes later with the same weight and its columns win, so these never applied. Moving it after
+   would change the look; the Watch screen's restyle decides. */
+.history-row {
+  grid-template-columns: 92px minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.eco-btn.on {
+  background: color-mix(in srgb, var(--green) 22%, transparent);
+  color: var(--green);
+}
+
+.eco-btn.on:not(:disabled):hover {
+  background: color-mix(in srgb, var(--green) 32%, transparent);
+  color: var(--green);
+}
+
+/* ---- Watch (vigia) and hours played ---- */
+.vigia-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vigia-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.job-paste.webhook {
+  margin-top: -2px;
+}
+
+.stats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stats-row {
+  display: grid;
+  grid-template-columns: minmax(90px, max-content) max-content 1fr;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.stats-name {
+  font-weight: 700;
+}
+
+.stats-games {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pill-btn.small.on {
+  background: var(--surface-3);
+}
+
+.job-paste {
+  display: flex;
+  gap: 8px;
+}
+
+.job-paste input,
+.error-lookup input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+/* ---- Friends of an account, in a sheet over the window ---- */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--scrim);
+  animation: rise var(--t-fast) var(--ease-out);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(520px, 100%);
+  max-height: 80vh;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--blur-popup);
+  backdrop-filter: var(--blur-popup);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-popup);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sheet-head h3 {
+  margin-right: auto;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.friend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.friend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+}
+
+.friend:hover {
+  background: var(--surface-2);
+}
+
+.friend-face {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+
+.friend-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.friend-name {
+  font-weight: 700;
+}
+
+.friend-text .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot-time,
+.slot-profile,
+.sheet-input {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.slot-profile option {
+  background: var(--bg);
+}
+
+.sheet-input {
+  height: 36px;
+  font-size: 14px;
+}
+
+.slot-days {
+  display: flex;
+  gap: 2px;
+}
+
+.slot-days .day {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  background: transparent;
+}
+
+.slot-days .day.on {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.sheet-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.palette-backdrop {
+  place-items: start center;
+  padding-top: 12vh;
+}
+
+.palette {
+  gap: 8px;
+  width: min(560px, 100%);
+  max-height: 64vh;
+  padding: 10px;
+}
+
+.palette-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.palette-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.palette-list > .muted {
+  padding: 8px 12px;
+}
+
+.palette-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-weight: 600;
+}
+
+.palette-item.on {
+  background: var(--surface-3);
+}
+
+/* ---- Live screens (camera wall) and the phone page's pairing ---- */
+.screens-sheet {
+  width: min(1100px, 100%);
+  max-height: 88vh;
+}
+
+.screen-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.screen-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.screen-frame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--r-md, 10px);
+  background: #000;
+  overflow: hidden;
+  text-align: center;
+  padding: 0;
+}
+
+.screen-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.screen-frame .muted {
+  padding: 12px;
+}
+
+.screen-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.screen-name {
+  margin-right: auto;
+  font-weight: 650;
+}
