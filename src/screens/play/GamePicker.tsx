@@ -248,6 +248,9 @@ function ChipRow({ picked, children }: { picked: Game | null; children: React.Re
       resize.disconnect();
     };
   }, []);
+  // The chips change without the row's box changing (one forgotten, one added): measured after
+  // every render (setFade keeps the same object when nothing changed, so no loop).
+  useLayoutEffect(measure);
   const pickedKey = picked ? `${picked.placeId}-${picked.jobId}-${picked.linkCode}` : "";
   useLayoutEffect(() => {
     const el = row.current;
@@ -276,7 +279,9 @@ function ChipRow({ picked, children }: { picked: Game | null; children: React.Re
         });
       }}
       onFocus={(e) => {
-        const chip = (e.target as Element).closest(".recent");
+        // Keyboard focus only: a mouse press focuses the button too, and scrolling then would
+        // move the chip from under the pointer before the release, and the pick would be lost.
+        const chip = (e.target as Element).matches(":focus-visible") && (e.target as Element).closest(".recent");
         if (chip) requestAnimationFrame(() => reveal(chip));
       }}
     >
