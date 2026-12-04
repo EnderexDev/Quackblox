@@ -77,9 +77,12 @@ body.idle .setup-progress.endless i {
   letter-spacing: -0.4px;
 }
 
+/* The button on a block's title line stays one line; the hint beside it wraps instead. */
 .block-head .pill-btn {
+  flex: none;
   margin-left: auto;
   align-self: center;
+  white-space: nowrap;
 }
 
 .footer-toggle {
