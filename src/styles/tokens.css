@@ -39,6 +39,11 @@
   --shadow-cover: 0 6px 18px rgba(0, 0, 0, 0.35);
   --shadow-popup: 0 20px 50px rgba(0, 0, 0, 0.5);
 
+  /* The kit's panels and cards (kit.css): the frame's glass. The blur is here alone, so one line
+     turns it off on every panel and card (frame.css keeps it off inside .screen already). */
+  --kit-panel-bg: var(--glass);
+  --kit-blur: var(--blur);
+
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
