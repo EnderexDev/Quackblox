@@ -1,90 +1,421 @@
-/* The Groups and profiles screen (src/screens/Groups.tsx). */
+/* The Groups and profiles screen (src/screens/Groups.tsx, src/screens/groups/Organize.tsx): the big
+   title loose on the aura, then groups and profiles as two grids of cards (each one a .kit-card,
+   the corner button opens its edit menu, a dashed "new" card closes the grid), then the schedule as
+   one card with its rows. The sheets portal to body, out of .screen-groups: they carry .org-sheet. */
 
-/* ---- Groups, profiles and the schedule (Organize.tsx) ---- */
-.org-part {
+/* ---- The title ---- */
+.screen-groups .org-top {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  padding: 10px 4px 4px;
 }
 
-.org-head {
+.screen-groups .org-hint {
+  max-width: 640px;
+  line-height: 1.45;
+}
+
+/* A grid's name, loose above its cards (a shelf's title). */
+.screen-groups .org-head {
+  margin: 8px 4px 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* ---- The cards: 3 per row at 980, 2 at 720, 4 at 1280 ---- */
+.screen-groups .org-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--kit-gap);
+}
+
+.screen-groups .org-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 186px;
+}
+
+/* Over the cards after it while its menu is open. */
+.screen-groups .org-card.menu-open {
+  z-index: 6;
+}
+
+.screen-groups .org-card-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
+  /* Room for the corner button. */
+  padding-right: 34px;
 }
 
-.org-head h3 {
-  font-size: 15px;
-  font-weight: 750;
-}
-
-.org-head .pill-btn {
-  margin-left: auto;
-}
-
-.org-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 4px 8px;
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-}
-
-.org-row > svg {
+.screen-groups .org-lead-icon {
+  display: grid;
+  place-items: center;
   flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-2);
   color: var(--muted);
 }
 
-.org-name {
-  flex: none;
-  font-weight: 700;
+.screen-groups .org-lead-game {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
 }
 
-.org-sub {
-  flex: 1;
+.screen-groups .org-card-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.screen-groups .org-name {
+  font-size: 15px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen-groups .org-sub {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.org-row.slot {
-  flex-wrap: wrap;
+/* The accounts as small faces, each one over the last. */
+.screen-groups .org-faces {
+  display: flex;
+  align-items: center;
+  padding-left: 2px;
 }
 
-.people {
+.screen-groups .org-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: -7px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--surface-3);
+  box-shadow: 0 0 0 2px var(--bg);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.screen-groups .org-face:first-child {
+  margin-left: 0;
+}
+
+.screen-groups .org-face.more {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.screen-groups .org-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* A group's account names: two lines at most. */
+.screen-groups .org-names {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.screen-groups .org-times {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.screen-groups .org-times svg {
+  flex: none;
+}
+
+.screen-groups .org-live {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--green);
+  font-weight: 600;
+}
+
+.screen-groups .org-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.screen-groups .org-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.screen-groups .org-btn-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The corner button's menu: under the button, over the cards after it. */
+.screen-groups .org-menu {
+  position: absolute;
+  top: 46px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--blur-popup);
+  backdrop-filter: var(--blur-popup);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-popup);
+  animation: rise var(--t-fast) var(--ease-out);
+}
+
+.screen-groups .org-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  text-align: left;
+}
+
+.screen-groups .org-menu button:hover {
+  background: var(--surface-3);
+}
+
+.screen-groups .org-menu button.danger {
+  color: var(--danger);
+}
+
+/* The "new" card that closes each grid, like Play's "add account". */
+.screen-groups .org-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 186px;
+  text-align: center;
+  color: var(--text);
+  background: transparent;
+  border: 1.5px dashed var(--surface-3);
+  box-shadow: none;
+  transition:
+    background var(--t-fast),
+    border-color var(--t-fast);
+}
+
+.screen-groups .org-add:hover {
+  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.screen-groups .org-add-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.screen-groups .org-add-title {
+  font-weight: 650;
+  font-size: 15px;
+}
+
+/* ---- The schedule: one card, a row per time ---- */
+.screen-groups .org-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 18px;
+}
+
+.screen-groups .org-schedule-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.screen-groups .org-schedule-head h2 {
+  margin-right: auto;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.screen-groups .slot-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 46px;
+  padding: 7px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.screen-groups .slot-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.screen-groups .slot-last {
+  flex: 1;
+}
+
+/* A day that runs: the text colour, never the accent (the accent is for what is live). */
+.screen-groups .slot-days .day.on {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+/* ---- The sheets (portalled to body): a loose rounded panel ---- */
+.org-sheet {
+  gap: 12px;
+  width: min(540px, 100%);
+  max-height: min(86vh, 100%);
+  padding: 18px 20px 20px;
+  border-radius: var(--kit-r-panel);
+}
+
+/* Every row keeps its height; the accounts take what is left and scroll. */
+.org-sheet > * {
+  flex: none;
+}
+
+.org-sheet .sheet-head h3 {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.org-sheet .sheet-input {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+}
+
+.org-sheet-label {
+  margin-bottom: -4px;
+}
+
+.org-sheet-game {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 7px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.org-sheet-game .org-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.org-sheet-game .pill-btn {
+  flex: none;
+}
+
+.org-sheet-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+/* The people picker: one chip per account, white when picked. */
+.org-sheet .people {
+  flex: 0 1 auto;
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
   overflow-y: auto;
 }
 
-.person {
+.org-sheet .person {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 3px;
+  height: 38px;
+  padding: 0 4px 0 0;
   border-radius: var(--r-pill);
   background: var(--surface-2);
-  border: 1px solid transparent;
+  border: 1px solid var(--line);
+  transition:
+    background var(--t-fast),
+    color var(--t-fast);
 }
 
-.person.on {
-  border-color: var(--accent);
+.org-sheet .person:hover {
+  background: var(--surface-3);
 }
 
-.person-pick {
+.org-sheet .person.on {
+  background: var(--text);
+  border-color: transparent;
+  color: var(--bg);
+}
+
+.org-sheet .person-pick {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-right: 10px;
-  font-weight: 650;
+  height: 100%;
+  padding: 0 10px 0 4px;
+  font-weight: 600;
   font-size: 13px;
+  color: inherit;
 }
 
-.small-face {
-  width: 26px;
-  height: 26px;
+.org-sheet .small-face {
+  width: 28px;
+  height: 28px;
+}
+
+.org-sheet .person.on .eco-btn {
+  background: color-mix(in srgb, var(--bg) 10%, transparent);
+  color: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.org-sheet .person.on .eco-btn.on {
+  background: var(--green);
+  color: var(--bg);
 }
