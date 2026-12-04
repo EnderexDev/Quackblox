@@ -137,6 +137,10 @@ fn tailscale(ip: Ipv4Addr) -> bool {
 
 /// Starts or stops the server as the settings say. Run at start and after each settings change.
 pub fn apply(app: &AppHandle) {
+    // The test rig (rig.rs) never takes the port: the Dev build on this PC uses the same one.
+    if crate::rig::on() {
+        return;
+    }
     static APPLYING: Mutex<()> = Mutex::new(());
     let _one = APPLYING.lock().unwrap_or_else(|e| e.into_inner());
     let on = crate::settings::current().phone;

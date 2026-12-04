@@ -24,6 +24,7 @@ mod logs;
 mod multi;
 mod organize;
 mod phone;
+mod rig;
 mod roblox;
 mod settings;
 mod setup;
@@ -41,25 +42,100 @@ pub fn run() {
     if multi::hold_mode() {
         return multi::run_holder();
     }
-    let context = tauri::generate_context!();
-    // Quackblox-Setup.exe or the update window: the installer instead of the app.
-    if let Some(mode) = setup::mode() {
-        return setup::run(context, mode);
+    let mut context = tauri::generate_context!();
+    // The test rig (rig.rs, tools/win-rig.mjs): its own identifier, nothing started.
+    if !rig::prepare(&mut context) {
+        return;
     }
-    setup::clean_up();
-    tauri::Builder::default()
+    let rig = rig::on();
+    if !rig {
+        // Quackblox-Setup.exe or the update window: the installer instead of the app.
+        if let Some(mode) = setup::mode() {
+            return setup::run(context, mode);
+        }
+        setup::clean_up();
+    }
+    let mut builder = tauri::Builder::default();
+    if !rig {
         // First: a second launch only brings this window back.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| desktop::show_window(app)))
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| desktop::show_window(app)));
+    }
+    let handler: Box<tauri::ipc::InvokeHandler<tauri::Wry>> = Box::new(tauri::generate_handler![
+        multi::multi_status,
+        multi::multi_close_now,
+        settings::settings_get,
+        settings::settings_set,
+        setup::update_in_window,
+        accounts::accounts_list,
+        accounts::accounts_add,
+        accounts::accounts_remove,
+        accounts::accounts_move,
+        accounts::accounts_set_label,
+        accounts::app_account,
+        accounts::avatars,
+        accounts::game_info,
+        accounts::play,
+        accounts::presence,
+        accounts::servers,
+        accounts::server_seat,
+        accounts::friends_in_game,
+        accounts::client_server,
+        clients::clients_get,
+        clients::clients_set_eco,
+        clients::clients_set_rejoin,
+        clients::clients_set_mute,
+        clients::clients_set_restart,
+        clients::clients_save_place,
+        clients::clients_forget_place,
+        clients::clients_apply_places,
+        clients::clients_close,
+        history::history_get,
+        history::history_clear,
+        transfer::transfer_export,
+        transfer::transfer_import,
+        vigia::vigia_test_discord,
+        vigia::vigia_test_windows,
+        vigia::vigia_check_logins,
+        stats::stats_get,
+        stats::stats_reset,
+        clients::clients_focus,
+        clients::clients_minimize_others,
+        clients::clients_grid,
+        desktop::startup_get,
+        desktop::startup_set,
+        launch::launch_run,
+        launch::launch_stop,
+        launch::launch_busy,
+        organize::organize_get,
+        organize::organize_set,
+        organize::profile_run,
+        site::site_open,
+        site::site_open_list,
+        capture::capture_frame,
+        capture::capture_print,
+        capture::capture_reveal,
+        phone::phone_info,
+        phone::phone_new_key,
+        phone::phone_games,
+        settings::rich_presence_available,
+    ]);
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         // The accounts file's save and open dialogs (transfer.rs), called from Rust only.
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
             app.manage(accounts::Store::load(app.handle()));
             // Before the multi, which reads auto_close.
             settings::load(app.handle());
             // Before anything that can end a Roblox.
             ends::init(app.handle());
+            // The rig keeps only what the commands read (clients.rs starts no watcher there).
+            if rig {
+                clients::start(app.handle());
+                rig::setup(app)?;
+                return Ok(());
+            }
             multi::start(app.handle().clone());
             clients::start(app.handle());
             hotkeys::start(app.handle().clone());
@@ -72,65 +148,18 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(desktop::on_window_event)
-        .invoke_handler(tauri::generate_handler![
-            multi::multi_status,
-            multi::multi_close_now,
-            settings::settings_get,
-            settings::settings_set,
-            setup::update_in_window,
-            accounts::accounts_list,
-            accounts::accounts_add,
-            accounts::accounts_remove,
-            accounts::accounts_move,
-            accounts::accounts_set_label,
-            accounts::app_account,
-            accounts::avatars,
-            accounts::game_info,
-            accounts::play,
-            accounts::presence,
-            accounts::servers,
-            accounts::server_seat,
-            accounts::friends_in_game,
-            accounts::client_server,
-            clients::clients_get,
-            clients::clients_set_eco,
-            clients::clients_set_rejoin,
-            clients::clients_set_mute,
-            clients::clients_set_restart,
-            clients::clients_save_place,
-            clients::clients_forget_place,
-            clients::clients_apply_places,
-            clients::clients_close,
-            history::history_get,
-            history::history_clear,
-            transfer::transfer_export,
-            transfer::transfer_import,
-            vigia::vigia_test_discord,
-            vigia::vigia_test_windows,
-            vigia::vigia_check_logins,
-            stats::stats_get,
-            stats::stats_reset,
-            clients::clients_focus,
-            clients::clients_minimize_others,
-            clients::clients_grid,
-            desktop::startup_get,
-            desktop::startup_set,
-            launch::launch_run,
-            launch::launch_stop,
-            launch::launch_busy,
-            organize::organize_get,
-            organize::organize_set,
-            organize::profile_run,
-            site::site_open,
-            site::site_open_list,
-            capture::capture_frame,
-            capture::capture_print,
-            capture::capture_reveal,
-            phone::phone_info,
-            phone::phone_new_key,
-            phone::phone_games,
-            settings::rich_presence_available,
-        ])
+        .invoke_handler(move |invoke| {
+            if rig {
+                if let Some(answer) = rig::intercept(invoke.message.command()) {
+                    match answer {
+                        Ok(value) => invoke.resolver.resolve(value),
+                        Err(e) => invoke.resolver.reject(e),
+                    }
+                    return true;
+                }
+            }
+            handler(invoke)
+        })
         .run(context)
         .expect("error while running tauri application");
 }
