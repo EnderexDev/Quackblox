@@ -456,6 +456,9 @@ body.idle .setup-progress.endless i {
   width: min(520px, 100%);
   max-height: 80vh;
   padding: 18px;
+  /* A sheet taller than the window (an account's at 720x520) scrolls inside its panel; a list
+     that scrolls on its own (the palette's, the wall) still shrinks first. */
+  overflow-y: auto;
   border-radius: var(--kit-r-panel);
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--blur-popup);
@@ -541,7 +544,9 @@ body.idle .setup-progress.endless i {
   background: var(--bg);
 }
 
+/* flex: none: in a sheet short of room, the input kept its height (it was squeezed to a line). */
 .sheet-input {
+  flex: none;
   height: 36px;
   font-size: 14px;
 }
