@@ -144,9 +144,22 @@ body.idle .setup-progress.endless i {
   transform: scale(0.97);
 }
 
+/* The kit's hairline, drawn inside so the button keeps its size. */
 .pill-btn.ghost {
   background: var(--surface-2);
   color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* The kit's focus ring (the text colour: full contrast on any background) on the shared buttons
+   and the switch, for the keyboard only. */
+.pill-btn:focus-visible,
+.round-btn:focus-visible,
+.toggle:focus-visible,
+.toast-action:focus-visible,
+.palette-item:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 
 .pill-btn.ghost:not(:disabled):hover {
@@ -227,10 +240,11 @@ body.idle .setup-progress.endless i {
 }
 
 /* ---- Toasts ---- */
+/* At the bottom, centered; above the dock while it shows (frame.css, .app.docked ~ .toasts). */
 .toasts {
   position: fixed;
   left: 50%;
-  bottom: 54px;
+  bottom: 24px;
   z-index: 50;
   transform: translateX(-50%);
   display: flex;
@@ -240,13 +254,15 @@ body.idle .setup-progress.endless i {
   pointer-events: none;
 }
 
+/* A notice: a small loose panel (a pill would pinch a notice of two lines, like a print's path). */
 .toast {
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: 560px;
-  padding: 10px 16px 10px 10px;
-  border-radius: var(--r-pill);
+  max-width: min(560px, calc(100vw - 32px));
+  min-height: 44px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 16px;
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--blur-popup);
   backdrop-filter: var(--blur-popup);
@@ -259,8 +275,10 @@ body.idle .setup-progress.endless i {
 }
 
 .toast-action {
+  flex: none;
   margin-left: 6px;
-  padding: 5px 12px;
+  padding: 6px 12px;
+  white-space: nowrap;
   border-radius: var(--r-pill);
   background: var(--accent);
   color: var(--on-accent);
@@ -428,14 +446,17 @@ body.idle .setup-progress.endless i {
   animation: rise var(--t-fast) var(--ease-out);
 }
 
+/* Every sheet: a loose panel of the kit's radius over the scrim. Its head is the title and, last,
+   the close: the kit's small square button (<button class="kit-icon-btn"> with a 14px CloseIcon),
+   as ScreensSheet does. */
 .sheet {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   width: min(520px, 100%);
   max-height: 80vh;
-  padding: 16px;
-  border-radius: var(--r-lg);
+  padding: 18px;
+  border-radius: var(--kit-r-panel);
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--blur-popup);
   backdrop-filter: var(--blur-popup);
@@ -451,8 +472,13 @@ body.idle .setup-progress.endless i {
 
 .sheet-head h3 {
   margin-right: auto;
-  font-size: 17px;
-  font-weight: 750;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sheet-head .kit-icon-btn {
+  flex: none;
 }
 
 .friend-list {
@@ -563,9 +589,10 @@ body.idle .setup-progress.endless i {
   align-items: center;
   gap: 10px;
   height: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   border-radius: var(--r-md);
   background: var(--surface-2);
+  border: 1px solid var(--line);
   color: var(--muted);
 }
 
@@ -596,8 +623,8 @@ body.idle .setup-progress.endless i {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 12px;
-  border-radius: var(--r-sm);
+  padding: 10px 14px;
+  border-radius: 12px;
   text-align: left;
   font-weight: 600;
 }
@@ -622,14 +649,18 @@ body.idle .setup-progress.endless i {
 .screen-tile {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  padding: 8px 8px 10px;
+  border-radius: var(--kit-r-card);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
 }
 
 .screen-frame {
   display: grid;
   place-items: center;
   aspect-ratio: 4 / 3;
-  border-radius: var(--r-md, 10px);
+  border-radius: 12px;
   background: #000;
   overflow: hidden;
   text-align: center;
@@ -650,6 +681,7 @@ body.idle .setup-progress.endless i {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 0 2px 0 6px;
 }
 
 .screen-name {

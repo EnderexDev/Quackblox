@@ -81,8 +81,8 @@ export function ScreensSheet({ screens, onClose }: { screens: Screen[]; onClose:
           <button className="pill-btn ghost small" disabled={!screens.length} onClick={() => print(null, t)}>
             {t.printAll}
           </button>
-          <button className="round-btn small-btn" onClick={onClose} aria-label={t.close}>
-            <CloseIcon size={16} />
+          <button className="kit-icon-btn" onClick={onClose} aria-label={t.close} title={t.close}>
+            <CloseIcon size={14} />
           </button>
         </div>
         <span className="muted small">{t.wallHint}</span>

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, type PhoneInfo } from "../../api";
-import { Toggle } from "../../components/Toggle";
 import { useT } from "../../i18n";
 import { notify, toast } from "../../toast";
+import { SwitchRow } from "./SwitchRow";
 
 /** The phone page and Discord's Rich Presence, both off until he turns them on. */
 export function ExtrasBlock(p: { phone: boolean; richPresence: boolean; saving: boolean; onSave: (change: { phone?: boolean; richPresence?: boolean }) => Promise<boolean> }) {
@@ -27,28 +27,18 @@ export function ExtrasBlock(p: { phone: boolean; richPresence: boolean; saving: 
       .catch(toast);
   };
   return (
-    <section className="block extras">
-      <div className="block-head">
+    <div className="kit-card settings-card block extras">
+      <div className="set-head">
         <h2>{t.extrasTitle}</h2>
-        <span className="muted small">{t.extrasHint}</span>
+        <p className="set-hint">{t.extrasHint}</p>
       </div>
-      <div className="vigia-rows">
-        <div className="vigia-row">
-          <label className="footer-toggle" title={t.phoneTitle}>
-            <Toggle on={p.phone} disabled={p.saving} onChange={(v) => p.onSave({ phone: v })} />
-            {t.phone}
-          </label>
-          {info?.listening && (
-            <button className="pill-btn ghost small" onClick={newKey}>
-              {t.phoneNewKey}
-            </button>
-          )}
-        </div>
-        {p.phone && info?.error && <span className="muted small error-text">{info.error}</span>}
+      <div className="set-rows">
+        <SwitchRow label={t.phone} hint={t.phoneTitle} on={p.phone} disabled={p.saving} onChange={(v) => p.onSave({ phone: v })} />
+        {p.phone && info?.error && <p className="set-hint error-text">{info.error}</p>}
         {info?.listening && (
-          <>
-            <span className="muted small">{t.phoneScan}</span>
-            {info.links.length === 0 && <span className="muted small">{t.phoneNoAddress}</span>}
+          <div className="phone-pair">
+            <p className="set-hint">{t.phoneScan}</p>
+            {info.links.length === 0 && <p className="set-hint">{t.phoneNoAddress}</p>}
             <div className="phone-links">
               {info.links.map((l) => (
                 <div key={l.kind} className="phone-link">
@@ -61,19 +51,15 @@ export function ExtrasBlock(p: { phone: boolean; richPresence: boolean; saving: 
                 </div>
               ))}
             </div>
-            {!info.links.some((l) => l.kind === "tailscale") && <span className="muted small">{t.phoneTailscaleHint}</span>}
-            <span className="muted small">{t.phoneFirewall}</span>
-          </>
-        )}
-        {rpAvailable && (
-          <div className="vigia-row">
-            <label className="footer-toggle" title={t.richPresenceTitle}>
-              <Toggle on={p.richPresence} disabled={p.saving} onChange={(v) => p.onSave({ richPresence: v })} />
-              {t.richPresence}
-            </label>
+            {!info.links.some((l) => l.kind === "tailscale") && <p className="set-hint">{t.phoneTailscaleHint}</p>}
+            <p className="set-hint">{t.phoneFirewall}</p>
+            <button className="pill-btn ghost small phone-new-key" onClick={newKey}>
+              {t.phoneNewKey}
+            </button>
           </div>
         )}
+        {rpAvailable && <SwitchRow label={t.richPresence} hint={t.richPresenceTitle} on={p.richPresence} disabled={p.saving} onChange={(v) => p.onSave({ richPresence: v })} />}
       </div>
-    </section>
+    </div>
   );
 }
