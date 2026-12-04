@@ -3,9 +3,12 @@ import { api, type Friend, type Game } from "../api";
 import { useT } from "../i18n";
 import { toast } from "../toast";
 import { CloseIcon } from "./icons";
+import { useWindowModal } from "./WindowControls";
 
 /** The friends of an account who are in a game now, to go to the server of one. */
 export function FriendsSheet(p: { account: string; name: string; onClose: () => void; onPick: (g: Game, friend: string) => void }) {
+  // Over the whole window: the window's buttons and drag area stay above it (kit).
+  useWindowModal();
   const t = useT();
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [faces, setFaces] = useState<Record<number, string>>({});

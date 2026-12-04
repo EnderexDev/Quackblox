@@ -8,6 +8,7 @@ import { ClockIcon, CloseIcon, LeafIcon, MoreIcon, PlayIcon, PlusIcon, SlidersIc
 import { useT } from "../../i18n";
 import type { Person } from "../../state";
 import { toast } from "../../toast";
+import { useWindowModal } from "../../components/WindowControls";
 
 const newId = () => crypto.randomUUID();
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -469,6 +470,8 @@ function OrgCard(p: {
 
 function Sheet(p: { title: string; onClose: () => void; children: React.ReactNode }) {
   const t = useT();
+  // Over the whole window: the window's buttons and drag area stay above it (kit).
+  useWindowModal();
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && p.onClose();
     window.addEventListener("keydown", esc);

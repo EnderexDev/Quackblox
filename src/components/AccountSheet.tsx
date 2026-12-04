@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { COLORS, type Account } from "../api";
 import { useT } from "../i18n";
 import { CloseIcon } from "./icons";
+import { useWindowModal } from "./WindowControls";
 
 /** Hours a restart can be set to (clients.rs takes up to 72). */
 const RESTART_HOURS = [1, 2, 3, 4, 6, 8, 12, 24];
@@ -21,6 +22,8 @@ export function AccountSheet(p: {
   onLabel: (a: Account, nickname: string, color: string) => Promise<boolean>;
   onClose: () => void;
 }) {
+  // Over the whole window: the window's buttons and drag area stay above it (kit).
+  useWindowModal();
   const t = useT();
   const [nickname, setNickname] = useState(p.account?.nickname ?? "");
   const [color, setColor] = useState(p.account?.color ?? "");

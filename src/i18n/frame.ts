@@ -1,4 +1,5 @@
-// The frame's texts: the top bar, the multi's pill, the icon rail, the dock of open Roblox windows.
+// The frame's texts: the top bar, the multi's pill, the icon rail, the dock of open Roblox windows,
+// the window's own buttons.
 // Both languages here; every key lives in exactly one area file (index.ts checks it).
 
 export const pt = {
@@ -42,6 +43,12 @@ export const pt = {
   dockFocus: (name: string) => `Trazer a janela de ${name} pra frente`,
   dockGrid: "Grade",
   dockMinimize: "Minimizar outras",
+
+  // The window's own buttons (WindowControls.tsx, from the kit, which names its keys this way)
+  Minimize: "Minimizar",
+  Maximize: "Maximizar",
+  Restore: "Restaurar",
+  Close: "Fechar",
 };
 
 export const en: typeof pt = {
@@ -85,4 +92,10 @@ export const en: typeof pt = {
   dockFocus: (name) => `Bring the window of ${name} forward`,
   dockGrid: "Grid",
   dockMinimize: "Minimize others",
+
+  // The window's own buttons (WindowControls.tsx, from the kit, which names its keys this way)
+  Minimize: "Minimize",
+  Maximize: "Maximize",
+  Restore: "Restore",
+  Close: "Close",
 };

@@ -64,6 +64,7 @@ import { FriendsSheet } from "./components/FriendsSheet";
 import { TopBar } from "./components/TopBar";
 import { Rail } from "./components/Rail";
 import { Dock } from "./components/Dock";
+import { WindowEdges, WindowLayer } from "./components/WindowControls";
 import { AppContext, SCREENS, screenName, type Person, type ScreenId } from "./state";
 import { gameArg, sameRecent } from "./lib/games";
 import { fellText, labelOf } from "./lib/text";
@@ -769,6 +770,10 @@ export default function App() {
       {screens && <ScreensSheet screens={screenList} onClose={closeScreens} />}
       {palette && <Palette commands={app.commands()} onClose={() => setPalette(false)} />}
       <Toasts />
+      {/* The window has no Windows frame (tauri.conf.json): the resize edge at its top, and the
+          bar's buttons and drag area above any sheet or the palette (kit, WindowControls.tsx). */}
+      <WindowEdges />
+      <WindowLayer />
     </AppContext.Provider>
   );
 }

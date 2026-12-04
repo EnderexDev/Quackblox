@@ -2,7 +2,6 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import App from "./App";
 import { Setup } from "./components/Setup";
 import { startUpdateChecks } from "./update";
 import { setLang } from "./i18n";
@@ -13,6 +12,24 @@ import "./styles/index.css";
 // Invented data in place of the Rust side, for tools/ui-shot.mjs. Only a build made with
 // VITE_FIXTURE set carries it: without the flag this line and src/fixtures/ are left out.
 if (import.meta.env.VITE_FIXTURE) await import("./fixtures");
+
+// After the fixtures: App reaches the kit's WindowControls.tsx, which reads the current window as it
+// loads, and in tools/ui-shot.mjs that window exists only once the fixtures stand in for Tauri.
+const [{ default: App }, { WindowStrip }] = await Promise.all([import("./App"), import("./components/WindowControls")]);
+
+/**
+ * The main window has no Windows frame (tauri.conf.json): a render error would leave it blank,
+ * with nothing to move or close it by. Blank as before, with the window's strip (kit).
+ */
+class MainWindowGuard extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? <WindowStrip /> : this.props.children;
+  }
+}
 
 // No browser menu on a right click, except in text fields (cut, copy, paste).
 window.addEventListener("contextmenu", (e) => {
@@ -39,12 +56,24 @@ getCurrentWindow()
 // The main window asks for updates; the installer does not.
 if (!isSetup) startUpdateChecks();
 
+const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
+// The main window is already on screen (desktop.rs shows it at start): its strip until the app
+// draws its own top bar, so it can be moved and closed from the first frame. Same place and size.
+if (!isSetup) root.render(<WindowStrip />);
 // The language first, so the first frame and the first notices are already in it.
 invoke<Settings>("settings_get")
   .then((s) => setLang(s.language))
   .catch(() => {})
   .finally(() =>
-    ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-      <React.StrictMode>{isSetup ? <Setup /> : <App />}</React.StrictMode>,
+    root.render(
+      <React.StrictMode>
+        {isSetup ? (
+          <Setup />
+        ) : (
+          <MainWindowGuard>
+            <App />
+          </MainWindowGuard>
+        )}
+      </React.StrictMode>,
     ),
   );

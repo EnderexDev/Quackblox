@@ -7,6 +7,7 @@
 //   window.__fixture.unknown   commands no fixture answers (each one also fails its call)
 //   window.__fixture.emit(event, payload)   an event from the "Rust side" (a drop, a launch step)
 //   window.__fixture.world     the scenario's data as it stands now
+//   window.__fixture.win       what the window's own buttons asked (maximized, minimized, close, drags)
 //   window.__fixture.ready     true once the app drew its first frame
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
@@ -63,6 +64,7 @@ function channelSend(channel: { id: number }, messages: unknown[]) {
   messages.forEach((message, index) => internals().runCallback(channel.id, { index, message }));
 }
 const never = () => new Promise<never>(() => {});
+const win = { max: false, minimized: false, closeAsked: 0, drags: 0, resizes: [] as string[] };
 
 const COMMANDS: Record<string, (a: Args) => unknown> = {
   // Tauri itself and its plugins.
@@ -79,6 +81,28 @@ const COMMANDS: Record<string, (a: Args) => unknown> = {
     world.update ? { rid: 1, currentVersion: pkg.version, version: world.update, date: null, body: "Fixture", rawJson: {} } : null,
   "plugin:resources|close": () => null,
   update_in_window: never,
+
+  // The window's own buttons and drag area (WindowControls.tsx): the state they leave, in
+  // window.__fixture.win; a maximize tells the page as Tauri does, by a resize.
+  "plugin:window|is_maximized": () => win.max,
+  "plugin:window|is_fullscreen": () => false,
+  "plugin:window|toggle_maximize": () => {
+    win.max = !win.max;
+    setTimeout(() => emit("tauri://resize", { width: innerWidth, height: innerHeight }));
+  },
+  "plugin:window|internal_toggle_maximize": () => COMMANDS["plugin:window|toggle_maximize"]({}),
+  "plugin:window|minimize": () => {
+    win.minimized = true;
+  },
+  "plugin:window|close": () => {
+    win.closeAsked++;
+  },
+  "plugin:window|start_dragging": () => {
+    win.drags++;
+  },
+  "plugin:window|start_resize_dragging": (a) => {
+    win.resizes.push(String(a.value));
+  },
 
   // The multi and the settings.
   multi_status: () => ({ ...world.multi }),
@@ -255,7 +279,7 @@ mockIPC((cmd, payload?: InvokeArgs) => {
   }
 });
 
-const fixture = { scenario: name, calls, unknown, emit, world, commands: Object.keys(COMMANDS), ready: false };
+const fixture = { scenario: name, calls, unknown, emit, world, win, commands: Object.keys(COMMANDS), ready: false };
 (window as unknown as { __fixture: typeof fixture }).__fixture = fixture;
 
 // Once the app drew: the steps a real Rust side would send by itself at start.

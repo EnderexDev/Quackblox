@@ -170,13 +170,12 @@
   color: var(--green);
 }
 
-/* Room for the window's own buttons (3 of 30px, 6px apart, 6px from the palette): the title bar
-   task mounts them in this slot and lets it size itself. */
+/* The window's own buttons (WindowControls, the kit's .window-controls): 6px more from the palette
+   than the bar's gap, as in the mock. The padding is part of the drag region. */
 .topbar-end {
   flex: none;
   display: flex;
-  justify-content: flex-end;
-  width: 108px;
+  padding-left: 6px;
 }
 
 .multi-pill {
