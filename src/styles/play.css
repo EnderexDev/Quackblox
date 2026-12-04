@@ -32,15 +32,10 @@
   }
 }
 
-/* The label on top, the number at the card's foot, however tall the row grows. */
+/* The label on top and the number right under it, as the mock draws them: the card grows with
+   the game's beside it (the server list opened) and the number stays in view. */
 .screen-play .play-number {
-  display: flex;
   min-height: 112px;
-}
-
-.screen-play .play-number .kit-stat {
-  flex: 1;
-  justify-content: space-between;
 }
 
 .screen-play .play-number .kit-stat-label {
@@ -882,4 +877,9 @@
 
 .play-sheet .friend-list {
   margin: 0 -6px;
+}
+
+/* A sheet taller than the window scrolls; its rows keep their height instead of squeezing. */
+.play-sheet > * {
+  flex-shrink: 0;
 }
