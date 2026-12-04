@@ -43,6 +43,10 @@ public static class RigWin {
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int size);
+  [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmGetInt(IntPtr h, int a, out int v, int size);
+
+  // DWMWA_CLOAKED: composed by DWM but never drawn on a monitor nor given the mouse.
+  public static bool Cloaked(IntPtr h) { int v; return DwmGetInt(h, 14, out v, 4) == 0 && v != 0; }
 
   // Per-monitor aware: every rect, point and picture here is in physical pixels.
   public static void Aware() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
@@ -57,12 +61,14 @@ public static class RigWin {
     return list;
   }
 
-  // Any visible window of the process that touches a monitor. A layered window that lets clicks
-  // through (WS_EX_LAYERED | WS_EX_TRANSPARENT, never given an alpha) draws nothing: tao's event
-  // target window is one, visible on purpose so it gets WM_PAINT.
-  public static IntPtr OnScreen(uint pid) {
+  // Any visible window of the process that touches a monitor and can be drawn there. A layered
+  // window that lets clicks through (WS_EX_LAYERED | WS_EX_TRANSPARENT, never given an alpha)
+  // draws nothing: tao's event target window is one, visible on purpose so it gets WM_PAINT. A
+  // cloaked window draws nothing either (cloaked = true counts those too).
+  public static IntPtr OnScreen(uint pid, bool cloaked) {
     foreach (var h in TopLevel(pid)) {
       if (!IsWindowVisible(h) || IsIconic(h)) continue;
+      if (!cloaked && Cloaked(h)) continue;
       long ex = GetWindowLongPtr(h, -20).ToInt64();
       if ((ex & 0x80020) == 0x80020) continue;
       RECT r; GetWindowRect(h, out r);
@@ -143,7 +149,9 @@ switch ($Cmd) {
       rect = Rect $r; frame = Rect ([RigWin]::Frame($h))
       client = @{ left = $p.X; top = $p.Y; width = $c.R; height = $c.B }
       dpi = $dpi; scale = $dpi / 96
-      onScreen = ([RigWin]::OnScreen([uint32]$P2) -ne [IntPtr]::Zero)
+      cloaked = [RigWin]::Cloaked($h)
+      onScreen = ([RigWin]::OnScreen([uint32]$P2, $true) -ne [IntPtr]::Zero)
+      drawnOnScreen = ([RigWin]::OnScreen([uint32]$P2, $false) -ne [IntPtr]::Zero)
       foreground = $fg; isForeground = ($fg.hwnd -eq [int64]$h) -or ($fg.pid -eq [int64]$P2)
     })
   }
@@ -187,13 +195,31 @@ switch ($Cmd) {
     $until = [DateTime]::UtcNow.AddMilliseconds([int]$P2)
     $seen = [ordered]@{}
     $bad = @()
+    $slips = [ordered]@{}
     $looks = 0
     while ([DateTime]::UtcNow -lt $until) {
       $f = Fg
       $looks++
-      $seen["$($f.hwnd)"] = $f
+      if (-not $seen.Contains("$($f.hwnd)")) {
+        # A new foreground: its process and its parents, so a window of the rig's WebView2
+        # processes counts as the rig's too.
+        $chain = @()
+        $p = [int64]$f.pid
+        for ($i = 0; $i -lt 6 -and $p -gt 0; $i++) {
+          $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$p" -ErrorAction SilentlyContinue
+          if (-not $proc) { break }
+          $chain += "$($proc.Name)#$p"
+          if ($p -eq $pid_) { $bad += "foreground was a window of the rig's process tree ($($f.hwnd), $($chain -join ' < '))" }
+          $p = [int64]$proc.ParentProcessId
+        }
+        $f.process = $chain -join ' < '
+        $f.at = $looks
+        $seen["$($f.hwnd)"] = $f
+      }
       if ($f.pid -eq $pid_) { $bad += "foreground was the rig's window $($f.hwnd)" }
-      $on = [RigWin]::OnScreen($pid_)
+      $slip = [RigWin]::OnScreen($pid_, $true)
+      if ($slip -ne [IntPtr]::Zero -and -not $slips.Contains("$slip")) { $slips["$slip"] = $looks }
+      $on = [RigWin]::OnScreen($pid_, $false)
       if ($on -ne [IntPtr]::Zero) {
         $r = New-Object RigWin+RECT; [RigWin]::GetWindowRect($on, [ref]$r) | Out-Null
         $ex = [int64][RigWin]::GetWindowLongPtr($on, -20) -band 0xFFFFFFFF
@@ -206,7 +232,8 @@ switch ($Cmd) {
       }
       Start-Sleep -Milliseconds 100
     }
-    Out-Json @{ looks = $looks; foregrounds = @($seen.Values); violations = $bad }
+    # cloakedOnMonitor: a rig window on a monitor while cloaked (drawn nowhere), at which look.
+    Out-Json @{ looks = $looks; foregrounds = @($seen.Values); violations = $bad; cloakedOnMonitor = $slips }
   }
   default { throw "unknown command '$Cmd'" }
 }

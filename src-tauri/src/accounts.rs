@@ -620,6 +620,7 @@ impl Played {
 #[tauri::command]
 pub async fn play(app: AppHandle, account: String, game: String) -> Result<Played, String> {
     // Tests of the waits around a join, with no client opened. Dev builds only.
+    // QUACKBLOX_RIG (rig.rs, tools/win-rig.mjs) goes further: the whole app inert, the window off screen.
     if cfg!(debug_assertions) && std::env::var_os("QUACKBLOX_NO_LAUNCH").is_some() {
         eprintln!("accounts: play {account} blocked by QUACKBLOX_NO_LAUNCH");
         return Err("QUACKBLOX_NO_LAUNCH".into());

@@ -6,18 +6,23 @@
 // The exe runs with QUACKBLOX_RIG=<run id> (src-tauri/src/rig.rs): identifier
 // dev.enderex.quackblox.rig.<id> (its own empty data folders, no single-instance lock), none of
 // the services (no multi, no Roblox ended, no hotkeys, no phone port, no Discord, no tray, no
-// autostart), the commands that could touch a Roblox window or open anything refused, and the main
-// window created off screen at -25000,-25000, shown without activation, kept there and kept
-// WS_EX_NOACTIVATE by a subclass (maximize and restore included).
+// autostart), the commands that could touch a Roblox window or open anything refused, and every
+// Roblox process invisible to it. The main window is cloaked in DWM (composed, so PrintWindow and
+// the page work, never drawn on a monitor nor given the mouse), kept off screen at a spot nearest
+// the primary monitor (its scale), never activated, WS_EX_NOACTIVATE; any other window the process
+// shows is cloaked and sent off screen too. Coordinates of hit and size are physical pixels of the
+// window at the primary monitor's scale (state prints it).
 //
 //   node tools/win-rig.mjs start              builds this worktree once (shared target dir), launches, prints pid, hwnd, port
 //   node tools/win-rig.mjs eval "<js>"        evaluates in the page through DevTools (promises awaited), prints the value
 //   node tools/win-rig.mjs click "<selector>" a real mouse press and release at the element's center (CDP, no OS mouse)
 //   node tools/win-rig.mjs shot <out.png> [client]   PrintWindow flag 2 of the window (frame included; 'client' crops it)
 //   node tools/win-rig.mjs state              visible, minimized, maximized, style bits, rects, dpi, foreground
-//   node tools/win-rig.mjs hit <x> <y> [css]  WM_NCHITTEST at a point from the window's top left (physical px, or css px)
+//   node tools/win-rig.mjs hit <x> <y> [css]  WM_NCHITTEST at a point from the window's top left (physical px >= 0, or css px)
 //   node tools/win-rig.mjs size <w> <h>       client area in logical px (980 700, 720 520, 1280 800), no activation
-//   node tools/win-rig.mjs sys <min|max|restore|close>   WM_SYSCOMMAND posted to the window (close: WM_CLOSE, close to tray)
+//   node tools/win-rig.mjs sys <min|max|restore|close>   WM_SYSCOMMAND posted to the window (close: WM_CLOSE, close to
+//                                             tray; the window is then hidden for good: stop and start again)
+//   node tools/win-rig.mjs watch [ms]         the foreground every 100 ms (default 60 s); ends the rig if it is ever in front
 //   node tools/win-rig.mjs stop               ends only the processes this run started, deletes its data folders
 //
 // Each worktree has its own run (state in <root>/state). Root: QUACKBLOX_RIG_ROOT or
@@ -182,7 +187,8 @@ async function build(runDir) {
     if (!existsSync(cli)) die("node_modules missing in this worktree: run npm ci first");
     const r = spawnSync(process.execPath, [cli, "build", "--debug", "--no-bundle", "--config", conf], {
       cwd: repo,
-      stdio: ["ignore", "inherit", "inherit"],
+      // The build talks on stderr: stdout carries only the JSON answer.
+      stdio: ["ignore", process.stderr, process.stderr],
       env: { ...process.env, CARGO_TARGET_DIR: target, CARGO_BUILD_JOBS: String(jobs), QUACKBLOX_RIG: "" },
       windowsHide: true,
     });
@@ -263,6 +269,14 @@ async function start() {
     stopRun(state);
     die(`the window did not load (log: ${log})`);
   }
+  // The app's own word that the cloak and the subclass are in place (rig.rs setup).
+  const text = readFileSync(log, "utf8");
+  const guard = text.match(/rig: main window \S+ cloaked (\w+) subclassed (\w+)/);
+  const hooked = /rig: other windows hooked true/.test(text);
+  if (!guard || guard[1] !== "true" || guard[2] !== "true" || !hooked) {
+    stopRun(state);
+    die(`the window's guards are not in place (${guard ? guard[0] : "no line in the log"})`);
+  }
   const s = ps("state", state.hwnd, state.pid);
   const fgAfter = ps("fg");
   console.log(
@@ -275,7 +289,7 @@ async function start() {
         scale: s.scale,
         rect: s.rect,
         onScreen: s.onScreen,
-        foreground: { before: fgBefore.hwnd, after: fgAfter.hwnd, seen: watched.foregrounds.map((f) => f.hwnd), rigWasForeground: false },
+        foreground: { before: fgBefore.hwnd, after: fgAfter.hwnd, seen: watched.foregrounds, rigWasForeground: false },
         dataFolders: [state.appData, state.localAppData],
         log,
       },
@@ -385,11 +399,18 @@ switch (cmd) {
     console.log(JSON.stringify(ps("sys", s.hwnd, a)));
     break;
   }
+  case "watch": {
+    // The foreground every 100 ms for <ms> (default 60000), with each new one's process chain;
+    // ends the rig at once if one of its windows is in front or on screen.
+    const s = needState();
+    console.log(JSON.stringify(ps("watch", s.pid, Number(a) || 60000), null, 1));
+    break;
+  }
   case "stop": {
     const s = needState();
     console.log(JSON.stringify(stopRun(s), null, 1));
     break;
   }
   default:
-    die("commands: start, eval, click, shot, state, hit, size, sys, stop (see the top of tools/win-rig.mjs)");
+    die("commands: start, eval, click, shot, state, hit, size, sys, watch, stop (see the top of tools/win-rig.mjs)");
 }

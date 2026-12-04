@@ -11,30 +11,69 @@
 //   check, no temp clean-up, no tray icon, no autostart read or write;
 // - the commands that would touch a Roblox window, open a window or dialog, read the Roblox
 //   app's login or write outside the rig's folder answer an error (or an empty value) instead;
-// - the main window is created off screen and shown without activation, and a subclass keeps it
-//   there: every move lands off screen, never activates and never changes the z-order, and the
-//   window keeps WS_EX_NOACTIVATE whatever style the app sets later (maximize and restore too).
+// - the main window is created off screen and shown without activation, cloaked in DWM (composed,
+//   so PrintWindow and the page work, but never drawn on a monitor nor given the mouse), and a
+//   subclass keeps it off screen: a move that would touch a monitor lands at one spot off screen
+//   nearest the primary monitor (so its scale is kept), nothing activates it or changes its
+//   z-order, a window that still reaches a monitor (a maximize does) is sent back at once, and it
+//   keeps WS_EX_NOACTIVATE whatever style the app sets later;
+// - any other top-level window the process shows is cloaked and sent off screen by a WinEvent hook.
 //
 // A rig build (identifier "dev.enderex.quackblox.rig", set by tools/win-rig.mjs) refuses to start
 // without the variable, and any other build refuses to start with it.
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use tauri::{App, Manager};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromRect};
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, MA_NOACTIVATE, STYLESTRUCT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
-    WINDOWPOS, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_WINDOWPOSCHANGING, WS_EX_NOACTIVATE,
+    EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, GA_ROOT, GWL_EXSTYLE, GetAncestor, GetWindowLongPtrW, GetWindowRect, MA_NOACTIVATE, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
+    WS_EX_LAYERED, WS_EX_TRANSPARENT, STYLESTRUCT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
+    WINDOWPOS, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WS_EX_NOACTIVATE,
 };
 
 pub const VAR: &str = "QUACKBLOX_RIG";
 const PREFIX: &str = "dev.enderex.quackblox.rig";
-/// Where the window lives, in physical pixels: far from any monitor, and inside the signed 16 bits
-/// WM_NCHITTEST carries a point in (a 2560 px wide window still ends at -22440).
-pub const OFF: i32 = -25000;
-/// Where the config puts it at creation, in logical pixels: off screen at any scale up to 250%
-/// without leaving the 16 bits; the subclass then moves it to OFF.
+/// How far from the primary monitor's edge the window lives, in physical pixels: far from any
+/// monitor, and inside the signed 16 bits WM_NCHITTEST carries a point in.
+const AWAY: i32 = 18000;
+/// Where the config puts it at creation, in logical pixels; setup then moves it to the spot.
 const OFF_LOGICAL: f64 = -9000.0;
+/// The spot (top left, physical px), chosen once at setup by `spot`.
+static SPOT_X: AtomicI32 = AtomicI32::new(-25000);
+static SPOT_Y: AtomicI32 = AtomicI32::new(-25000);
+
+fn spot() -> (i32, i32) {
+    (SPOT_X.load(Ordering::Relaxed), SPOT_Y.load(Ordering::Relaxed))
+}
+
+/// Off screen on the side of the primary monitor that no other monitor is nearer to, so the
+/// window and WebView2 take the primary's scale and keep it. Measured 04/12/26: at -25000,-25000
+/// the nearest monitor was a 150% one left of the 125% primary, and a maximize sent there and back
+/// changed the window to 150%.
+fn choose_spot() -> (i32, i32) {
+    let primary = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !unsafe { GetMonitorInfoW(primary, &mut info) }.as_bool() {
+        return spot();
+    }
+    let m = info.rcMonitor;
+    let (w, h) = (m.right - m.left, m.bottom - m.top);
+    // Sized as the whole monitor, so a maximized window there is still nearest the primary.
+    let candidates = [(m.left, m.top - AWAY - h), (m.left, m.bottom + AWAY), (m.left - AWAY - w, m.top), (m.right + AWAY, m.top)];
+    for (x, y) in candidates {
+        let r = RECT { left: x, top: y, right: x + w, bottom: y + h };
+        let fits16 = [r.left, r.top, r.right, r.bottom].iter().all(|v| (-32000..32000).contains(v));
+        if fits16 && !on_a_monitor(&r) && unsafe { MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST) } == primary {
+            return (x, y);
+        }
+    }
+    spot()
+}
 
 static RUN: OnceLock<Option<String>> = OnceLock::new();
 
@@ -98,15 +137,24 @@ pub fn intercept(command: &str) -> Option<Result<serde_json::Value, String>> {
     }
 }
 
-/// The rig's `desktop::setup`: no tray, the main window kept off screen and inactive.
+/// The rig's `desktop::setup`: no tray, the main window cloaked, off screen and inactive.
 pub fn setup(app: &App) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window("main") {
         let hwnd = HWND(w.hwnd()?.0);
+        // Cloaked first: DWM still composes the window (PrintWindow and the page work) but never
+        // draws it on a monitor and never gives it the mouse, wherever it lands. Measured
+        // 04/12/26: a maximize sent the window to the primary monitor for under 0.2 s before the
+        // subclass below existed; with the cloak a slip like that draws nothing.
+        let cloak: i32 = 1;
+        let cloaked = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak as *const i32 as *const _, 4) };
+        let (x, y) = choose_spot();
+        SPOT_X.store(x, Ordering::Relaxed);
+        SPOT_Y.store(y, Ordering::Relaxed);
+        let subclassed = unsafe { SetWindowSubclass(hwnd, Some(keep_away), 0x51_6b_72_69, 0) }.as_bool();
         unsafe {
-            let _ = SetWindowSubclass(hwnd, Some(keep_away), 0x51_6b_72_69, 0);
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE.0 as isize);
-            let _ = SetWindowPos(hwnd, None, OFF, OFF, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            let _ = SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
         // Far from every monitor, WebView2 takes the scale of the nearest one, which can differ
         // from the window's own (on a PC with a 150% monitor left of a 125% primary, the page laid
@@ -120,9 +168,48 @@ pub fn setup(app: &App) -> tauri::Result<()> {
                 let _ = c.SetRasterizationScale(scale);
             }
         })?;
-        eprintln!("rig: main window {:?} off screen at {OFF},{OFF}, scale {scale}", hwnd.0);
+        // Any other window this process shows (one Windows or WebView2 makes on its own) is
+        // cloaked and sent off screen too, as soon as it is created or shown.
+        let hooked = unsafe {
+            !SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, None, Some(other_window), std::process::id(), 0, WINEVENT_OUTOFCONTEXT).is_invalid()
+        };
+        MAIN.store(hwnd.0 as isize, std::sync::atomic::Ordering::Relaxed);
+        eprintln!("rig: other windows hooked {hooked}");
+        // tools/win-rig.mjs reads this line and refuses to go on without both.
+        eprintln!("rig: main window {:?} cloaked {} subclassed {subclassed} at {x},{y}, scale {scale}", hwnd.0, cloaked.is_ok());
     }
     Ok(())
+}
+
+static MAIN: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// A window of this process created or shown: a top-level one other than the main window gets
+/// cloaked, and goes to the spot when it touches a monitor. Layered windows that let clicks through
+/// (tao's event target) draw nothing and are left alone.
+unsafe extern "system" fn other_window(_hook: HWINEVENTHOOK, _event: u32, hwnd: HWND, object: i32, child: i32, _thread: u32, _time: u32) {
+    if object != OBJID_WINDOW.0 || child != 0 || hwnd.is_invalid() || hwnd.0 as isize == MAIN.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    if unsafe { GetAncestor(hwnd, GA_ROOT) } != hwnd {
+        return;
+    }
+    let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+    if ex & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) == (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) {
+        return;
+    }
+    let cloak: i32 = 1;
+    let _ = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak as *const i32 as *const _, 4) };
+    let mut r = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut r) }.is_ok() && on_a_monitor(&r) {
+        let (x, y) = spot();
+        let _ = unsafe { SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        eprintln!("rig: another window {:?} at {},{} cloaked and sent off screen", hwnd.0, r.left, r.top);
+    }
+}
+
+/// True when any part of the rect is on a monitor.
+fn on_a_monitor(r: &RECT) -> bool {
+    !unsafe { MonitorFromRect(r, MONITOR_DEFAULTTONULL) }.is_invalid()
 }
 
 unsafe extern "system" fn keep_away(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, _data: usize) -> LRESULT {
@@ -130,9 +217,34 @@ unsafe extern "system" fn keep_away(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
         WM_WINDOWPOSCHANGING => {
             let pos = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
             pos.flags |= SWP_NOACTIVATE | SWP_NOZORDER;
+            // Only a move that would touch a monitor is changed: one that stays off screen (a
+            // minimize parks the window at -32000,-32000) goes as Windows asked. Measured
+            // 04/12/26: with the minimized window held at the spot instead, the restore after it
+            // showed a window of class Static from this process on the primary monitor.
             if !pos.flags.contains(SWP_NOMOVE) {
-                pos.x = OFF;
-                pos.y = OFF;
+                let (w, h) = if pos.flags.contains(SWP_NOSIZE) {
+                    let mut r = RECT::default();
+                    let _ = unsafe { GetWindowRect(hwnd, &mut r) };
+                    (r.right - r.left, r.bottom - r.top)
+                } else {
+                    (pos.cx, pos.cy)
+                };
+                let target = RECT { left: pos.x, top: pos.y, right: pos.x + w, bottom: pos.y + h };
+                if on_a_monitor(&target) {
+                    let (x, y) = spot();
+                    eprintln!("rig: a move to {},{} kept at {x},{y}", pos.x, pos.y);
+                    pos.x = x;
+                    pos.y = y;
+                }
+            }
+        }
+        // The last line: whatever moved it onto a monitor, it goes back at once.
+        WM_WINDOWPOSCHANGED => {
+            let mut r = RECT::default();
+            if unsafe { GetWindowRect(hwnd, &mut r) }.is_ok() && on_a_monitor(&r) {
+                eprintln!("rig: the window reached a monitor at {},{}; sent back", r.left, r.top);
+                let (x, y) = spot();
+                let _ = unsafe { SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
             }
         }
         WM_STYLECHANGING if wparam.0 as i32 == GWL_EXSTYLE.0 => {

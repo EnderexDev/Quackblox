@@ -381,6 +381,10 @@ fn window_of(pid: u32) -> Option<HWND> {
 /// that pid has a window, with its process handle kept open: Windows never gives a pid to a new
 /// process while a handle to the old one is open, so a remembered answer is always that process's.
 fn shown_players() -> HashMap<u32, HWND> {
+    // The test rig (rig.rs) sees no Roblox window either.
+    if crate::rig::on() {
+        return HashMap::new();
+    }
     unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let found = unsafe { &mut *(lparam.0 as *mut HashMap<u32, (HWND, i64)>) };
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() || unsafe { GetWindow(hwnd, GW_OWNER) }.is_ok_and(|o| !o.is_invalid()) {
