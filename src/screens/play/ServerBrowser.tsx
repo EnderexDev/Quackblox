@@ -48,11 +48,11 @@ export function ServerBrowser({ game, onPick }: { game: Game; onPick: (g: Game) 
   return (
     <div className="servers">
       <div className="servers-head">
-        <div className="lang-switch" role="group">
-          <button className={fullest ? "" : "on"} aria-pressed={!fullest} onClick={() => setFullest(false)}>
+        <div className="kit-seg servers-order" role="group">
+          <button className={`kit-seg-btn ${fullest ? "" : "on"}`} aria-pressed={!fullest} onClick={() => setFullest(false)}>
             {t.emptiestFirst}
           </button>
-          <button className={fullest ? "on" : ""} aria-pressed={fullest} onClick={() => setFullest(true)}>
+          <button className={`kit-seg-btn ${fullest ? "on" : ""}`} aria-pressed={fullest} onClick={() => setFullest(true)}>
             {t.fullestFirst}
           </button>
         </div>

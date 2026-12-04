@@ -93,6 +93,11 @@ export const pt = {
   // The Play screen's numbers
   playedToday: "Jogado hoje",
   robloxOpen: "Roblox abertos",
+  ofTotal: (m: number) => `de ${m}`,
+
+  // The Play screen's big title: "Jogar" and, dimmed, how many accounts can play
+  playTitle: "Jogar",
+  playTitleDim: (n: number) => (n === 0 ? "nenhuma conta ainda" : `em ${n} ${n === 1 ? "conta" : "contas"}`),
 };
 
 export const en: typeof pt = {
@@ -187,4 +192,9 @@ export const en: typeof pt = {
   // The Play screen's numbers
   playedToday: "Played today",
   robloxOpen: "Roblox open",
+  ofTotal: (m) => `of ${m}`,
+
+  // The Play screen's big title: "Jogar" and, dimmed, how many accounts can play
+  playTitle: "Play",
+  playTitleDim: (n) => (n === 0 ? "no account yet" : `on ${n} ${n === 1 ? "account" : "accounts"}`),
 };

@@ -32,13 +32,13 @@ export function AccountSheet(p: {
   const changed = !!p.account && (nickname.trim() !== p.account.nickname || color !== p.account.color);
   return (
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && p.onClose()}>
-      <div className="sheet" role="dialog" aria-label={t.accountSettings}>
+      <div className="sheet play-sheet" role="dialog" aria-label={t.accountSettings}>
         <div className="sheet-head">
           <h3>
             {t.accountSettings}: {p.name}
           </h3>
-          <button className="round-btn small-btn" onClick={p.onClose} aria-label={t.close}>
-            <CloseIcon size={16} />
+          <button className="kit-corner-btn" onClick={p.onClose} aria-label={t.close}>
+            <CloseIcon size={14} />
           </button>
         </div>
         {p.isApp ? (

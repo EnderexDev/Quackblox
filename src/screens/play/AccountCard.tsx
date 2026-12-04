@@ -1,4 +1,5 @@
-// One account's card on the Play screen, and the line of its open clients.
+// One account's card on the Play screen (a loose card, its menu on the corner button), and the
+// line of its open clients.
 import { useEffect, useRef, useState } from "react";
 import type { Client, Presence, User } from "../../api";
 import { LeafIcon, LoginIcon, MoreIcon, MutedIcon, PlayIcon, RejoinIcon, SoundIcon } from "../../components/icons";
@@ -56,7 +57,7 @@ export function AccountCard(p: {
 
   return (
     <div
-      className={`card account ${p.missing ? "missing" : ""} ${p.dragHandlers ? "movable" : ""} ${p.dragging ? "dragging" : ""} ${p.color ? "colored" : ""}`}
+      className={`kit-card account ${p.missing ? "missing" : ""} ${p.dragHandlers ? "movable" : ""} ${p.dragging ? "dragging" : ""} ${p.color ? "colored" : ""} ${open ? "menu-open" : ""}`}
       style={p.color ? ({ "--acc": p.color } as React.CSSProperties) : undefined}
       data-account={p.dragId}
       {...p.dragHandlers}
@@ -71,31 +72,34 @@ export function AccountCard(p: {
             </span>
           )}
         </span>
-        {p.tag && <span className="tag">{p.tag}</span>}
-        {p.menu && (
-          <div className="menu-wrap" ref={ref}>
-            <button className="round-btn small-btn" onClick={() => setOpen((o) => !o)} aria-label={t.moreOptions} aria-haspopup="menu">
-              <MoreIcon size={16} />
-            </button>
-            {open && (
-              <div className="menu" role="menu">
-                {p.menu.map((m) => (
-                  <button key={m.label} role="menuitem" className={m.danger ? "danger" : ""} onClick={() => { setOpen(false); m.run(); }}>
-                    {m.icon}
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        <div className="account-id">
+          <span className="account-name">
+            {p.color && <span className="color-dot" />}
+            {p.nickname || p.user?.displayName || t.robloxAccount}
+          </span>
+          {p.user && <span className="muted small account-handle">{p.nickname ? `${p.user.displayName} @${p.user.name}` : `@${p.user.name}`}</span>}
+        </div>
       </div>
+      {/* The card's corner button: the account's menu. */}
+      {p.menu && (
+        <div className="menu-wrap" ref={ref}>
+          <button className="kit-corner-btn" onClick={() => setOpen((o) => !o)} aria-label={t.moreOptions} aria-haspopup="menu" aria-expanded={open}>
+            <MoreIcon size={16} />
+          </button>
+          {open && (
+            <div className="menu" role="menu">
+              {p.menu.map((m) => (
+                <button key={m.label} role="menuitem" className={m.danger ? "danger" : ""} onClick={() => { setOpen(false); m.run(); }}>
+                  {m.icon}
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="account-text">
-        <span className="account-name">
-          {p.color && <span className="color-dot" />}
-          {p.nickname || p.user?.displayName || t.robloxAccount}
-        </span>
-        {p.user && <span className="muted small">{p.nickname ? `${p.user.displayName} @${p.user.name}` : `@${p.user.name}`}</span>}
+        {p.tag && <span className="tag">{p.tag}</span>}
         <span className={`small ${p.missing ? "warn" : "muted"}`}>{p.sub}</span>
         {p.presence && p.presence.kind !== "offline" && <span className={`small presence-text ${p.presence.kind}`}>{presenceText(p.presence, t)}</span>}
         {(p.restartHours || p.placeSaved) && (

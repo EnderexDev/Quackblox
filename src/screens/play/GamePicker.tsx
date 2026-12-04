@@ -1,4 +1,5 @@
-// The game picked: the search box, the card of the game chosen, its favorites and recents.
+// The game picked, inside its card on the Play screen: the paste field (no game yet) or the game
+// chosen with the card's corner button to change it, then its favorites and recents as pills.
 import { useRef, useState } from "react";
 import { api, type Favorite, type Game } from "../../api";
 import { CloseIcon, LockIcon, SearchIcon, ServerIcon, StarIcon } from "../../components/icons";
@@ -63,8 +64,9 @@ export function GamePicker({
     <div className="game-picker">
       {game ? (
         <div className="game-chosen">
-          <GameIcon game={game} size={64} />
+          <GameIcon game={game} size={76} />
           <div className="game-chosen-text">
+            <span className="game-label">{t.gameTitle}</span>
             <span className="game-name">{game.name}</span>
             <span className="muted small game-where">
               ID {game.placeId}
@@ -79,42 +81,53 @@ export function GamePicker({
                 t.anyServer
               )}
             </span>
+            {(!game.linkCode || (!isFavorite && naming === null)) && (
+              <span className="game-actions">
+                {!game.linkCode && (
+                  <button className={`pill-btn ghost small ${browsing ? "on" : ""}`} onClick={() => setBrowsing((b) => !b)} title={t.serversTitle} aria-expanded={browsing}>
+                    <ServerIcon size={15} /> {t.servers}
+                  </button>
+                )}
+                {game.linkCode && !isFavorite && naming === null && (
+                  <button className="pill-btn ghost small" onClick={() => setNaming(game.name)} title={t.favoriteTitle}>
+                    <StarIcon size={15} /> {t.favorite}
+                  </button>
+                )}
+              </span>
+            )}
           </div>
-          {!game.linkCode && (
-            <button className={`pill-btn ghost small ${browsing ? "on" : ""}`} onClick={() => setBrowsing((b) => !b)} title={t.serversTitle} aria-expanded={browsing}>
-              <ServerIcon size={15} /> {t.servers}
-            </button>
-          )}
-          {game.linkCode && !isFavorite && naming === null && (
-            <button className="pill-btn ghost small" onClick={() => setNaming(game.name)} title={t.favoriteTitle}>
-              <StarIcon size={15} /> {t.favorite}
-            </button>
-          )}
-          <button className="round-btn" onClick={() => { setNaming(null); setBrowsing(false); onPick(null); setTimeout(() => input.current?.focus()); }} title={t.changeGame} aria-label={t.changeGame}>
-            <CloseIcon size={16} />
+          {/* The card's corner button: back to the paste field, for another game. */}
+          <button className="kit-corner-btn game-change" onClick={() => { setNaming(null); setBrowsing(false); onPick(null); setTimeout(() => input.current?.focus()); }} title={t.changeGame} aria-label={t.changeGame}>
+            <CloseIcon size={14} />
           </button>
         </div>
       ) : (
-        <form className="game-search" onSubmit={(e) => { e.preventDefault(); resolve(text); }}>
-          <SearchIcon size={18} />
-          <input
-            ref={input}
-            value={text}
-            placeholder={t.gamePlaceholder}
-            onChange={(e) => setText(e.target.value)}
-            onPaste={(e) => {
-              const pasted = e.clipboardData.getData("text");
-              e.preventDefault();
-              setText(pasted);
-              resolve(pasted);
-            }}
-            autoFocus
-            spellCheck={false}
-          />
-          <button className="pill-btn" disabled={loading || !text.trim()}>
-            {loading ? t.searching : t.use}
-          </button>
-        </form>
+        <>
+          <div className="game-empty-head">
+            <span className="game-label">{t.gameTitle}</span>
+            <span className="muted small">{t.gameHint}</span>
+          </div>
+          <form className="game-search" onSubmit={(e) => { e.preventDefault(); resolve(text); }}>
+            <SearchIcon size={18} />
+            <input
+              ref={input}
+              value={text}
+              placeholder={t.gamePlaceholder}
+              onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => {
+                const pasted = e.clipboardData.getData("text");
+                e.preventDefault();
+                setText(pasted);
+                resolve(pasted);
+              }}
+              autoFocus
+              spellCheck={false}
+            />
+            <button className="pill-btn" disabled={loading || !text.trim()}>
+              {loading ? t.searching : t.use}
+            </button>
+          </form>
+        </>
       )}
       {game && naming !== null && (
         <form
@@ -136,40 +149,44 @@ export function GamePicker({
         </form>
       )}
       {game && browsing && !game.linkCode && <ServerBrowser game={game} onPick={onPick} />}
-      {favorites.length > 0 && (
-        <div className="recents">
-          <span className="muted small">{t.favorites}</span>
-          <div className="recent-row">
-            {favorites.map((f) => (
-              <div key={f.id} className={`recent ${game && sameGame(game, f.game) ? "on" : ""}`}>
-                <button className="recent-pick" onClick={() => pickRecent(f.game)} title={`${f.name} · ${f.game.name}`}>
-                  <StarIcon size={14} />
-                  <span>{f.name}</span>
-                </button>
-                <button className="recent-x" onClick={() => onUnfavorite(f)} aria-label={t.forgetFavorite(f.name)}>
-                  <CloseIcon size={12} />
-                </button>
+      {(favorites.length > 0 || recents.length > 0) && (
+        <div className="game-lists">
+          {favorites.length > 0 && (
+            <div className="recents" data-list="favorites">
+              <span className="recents-label">{t.favorites}</span>
+              <div className="recent-row">
+                {favorites.map((f) => (
+                  <div key={f.id} className={`recent ${game && sameGame(game, f.game) ? "on" : ""}`}>
+                    <button className="recent-pick" onClick={() => pickRecent(f.game)} title={`${f.name} · ${f.game.name}`}>
+                      <StarIcon size={14} />
+                      <span>{f.name}</span>
+                    </button>
+                    <button className="recent-x" onClick={() => onUnfavorite(f)} aria-label={t.forgetFavorite(f.name)}>
+                      <CloseIcon size={12} />
+                    </button>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
-      )}
-      {recents.length > 0 && (
-        <div className="recents">
-          <span className="muted small">{t.recents}</span>
-          <div className="recent-row">
-            {recents.map((r) => (
-              <div key={`${r.placeId}-${r.jobId}-${r.linkCode}`} className={`recent ${game && sameGame(game, r) ? "on" : ""}`}>
-                <button className="recent-pick" onClick={() => pickRecent(r)} title={r.name}>
-                  <GameIcon game={r} size={24} />
-                  <span>{r.name}</span>
-                </button>
-                <button className="recent-x" onClick={() => onForget(r)} aria-label={t.forgetRecent(r.name)}>
-                  <CloseIcon size={12} />
-                </button>
+            </div>
+          )}
+          {recents.length > 0 && (
+            <div className="recents" data-list="recents">
+              <span className="recents-label">{t.recents}</span>
+              <div className="recent-row">
+                {recents.map((r) => (
+                  <div key={`${r.placeId}-${r.jobId}-${r.linkCode}`} className={`recent ${game && sameGame(game, r) ? "on" : ""}`}>
+                    <button className="recent-pick" onClick={() => pickRecent(r)} title={r.name}>
+                      <GameIcon game={r} size={22} />
+                      <span>{r.name}</span>
+                    </button>
+                    <button className="recent-x" onClick={() => onForget(r)} aria-label={t.forgetRecent(r.name)}>
+                      <CloseIcon size={12} />
+                    </button>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          )}
         </div>
       )}
     </div>

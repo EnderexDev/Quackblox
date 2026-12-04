@@ -42,11 +42,11 @@ export function FriendsSheet(p: { account: string; name: string; onClose: () => 
 
   return (
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && p.onClose()}>
-      <div className="sheet" role="dialog" aria-label={t.friendsTitle(p.name)}>
+      <div className="sheet play-sheet" role="dialog" aria-label={t.friendsTitle(p.name)}>
         <div className="sheet-head">
           <h3>{t.friendsTitle(p.name)}</h3>
-          <button className="round-btn small-btn" onClick={p.onClose} aria-label={t.close}>
-            <CloseIcon size={16} />
+          <button className="kit-corner-btn" onClick={p.onClose} aria-label={t.close}>
+            <CloseIcon size={14} />
           </button>
         </div>
         {friends === null ? (
