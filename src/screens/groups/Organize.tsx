@@ -1,14 +1,12 @@
 // Groups of accounts, one-click profiles and the schedule (organize.rs). The lists are saved whole
 // at each change; a slot's last run is the Rust side's to keep.
 import { useEffect, useRef, useState } from "react";
-import type { Game, Group, Lists, Profile, Slot } from "../api";
-import { useT } from "../i18n";
-import { toast } from "../toast";
-import { Toggle } from "./Toggle";
-import { ClockIcon, CloseIcon, LeafIcon, PlayIcon, PlusIcon, TrashIcon, UsersIcon } from "./icons";
-
-/** An account as the pickers show it: its key ("app" or a saved id), its name and face. */
-export type Person = { key: string; name: string; avatar?: string };
+import type { Game, Group, Lists, Profile, Slot } from "../../api";
+import { Toggle } from "../../components/Toggle";
+import { ClockIcon, CloseIcon, LeafIcon, PlayIcon, PlusIcon, TrashIcon, UsersIcon } from "../../components/icons";
+import { useT } from "../../i18n";
+import type { Person } from "../../state";
+import { toast } from "../../toast";
 
 const newId = () => crypto.randomUUID();
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
