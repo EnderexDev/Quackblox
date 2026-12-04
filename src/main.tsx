@@ -10,6 +10,10 @@ import { IS_DEV } from "./components/Logo";
 import type { Settings } from "./api";
 import "./styles/index.css";
 
+// Invented data in place of the Rust side, for tools/ui-shot.mjs. Only a build made with
+// VITE_FIXTURE set carries it: without the flag this line and src/fixtures/ are left out.
+if (import.meta.env.VITE_FIXTURE) await import("./fixtures");
+
 // No browser menu on a right click, except in text fields (cut, copy, paste).
 window.addEventListener("contextmenu", (e) => {
   const el = e.target as HTMLElement | null;
