@@ -19,8 +19,10 @@ export function Dock() {
     return () => clearTimeout(timer);
   }, [confirm]);
   const closeLabel = confirm ? t.closeConfirm : t.closeAll;
+  // Three pills or more (a saved place adds a button): the buttons' names give way first (frame.css).
+  const crowded = app.screenList.length + (app.clients.places.length > 0 ? 1 : 0) >= 3;
   return (
-    <footer className="dock panel kit-panel" aria-label={t.dockLabel}>
+    <footer className={`dock panel kit-panel ${crowded ? "crowded" : ""}`} aria-label={t.dockLabel}>
       <span className="live-dot" />
       <span className="dock-count">{t.dockCount(app.windowsOpen)}</span>
       <div className="dock-chips">

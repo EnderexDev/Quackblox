@@ -108,7 +108,8 @@
 
 /* "Quackblox / screen" over the mood. The title and the space after the multi's pill share the
    room left, so the pill sits near the middle. The title is never narrower than the screen's
-   name: a narrow window cuts the pill's text first, then the mood past that width. */
+   name nor 160px (room for "<name> caiu!", the mood that matters most): a narrow window cuts the
+   pill's text first, then the mood past that width. */
 .topbar-title {
   flex: 1 1 0;
   display: flex;
@@ -135,10 +136,10 @@
 }
 
 /* What the clients are doing (the mascot's line before the redesign). Width 0 and at least the
-   title's: it never widens the title, and takes all of it. */
+   title's or 160px: it widens the title to 160px at most, and takes all of it. */
 .topbar-mood {
   width: 0;
-  min-width: 100%;
+  min-width: max(100%, 160px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -373,15 +374,16 @@
 }
 
 /* A dock short of room keeps the buttons' icons (their name in the tooltip), so the accounts'
-   names stay readable; Close all still says it is asking. */
-@container (max-width: 1000px) {
-  /* .dock: above .pill-btn.small's padding. */
+   names stay readable; Close all still says it is asking. Short of room: narrower than 760px, or
+   narrower than 1000px with three pills or more counting "Pôr nos lugares" (.crowded, Dock.tsx).
+   The .dock in each selector outweighs .pill-btn.small's padding. */
+@container (max-width: 760px) {
   .dock .dock-btn {
     width: 30px;
     padding: 0;
   }
 
-  .dock-label {
+  .dock .dock-label {
     display: none;
   }
 
@@ -390,7 +392,27 @@
     padding: 0 13px;
   }
 
-  .dock-btn.danger .dock-label {
+  .dock .dock-btn.danger .dock-label {
+    display: inline;
+  }
+}
+
+@container (max-width: 1000px) {
+  .dock.crowded .dock-btn {
+    width: 30px;
+    padding: 0;
+  }
+
+  .dock.crowded .dock-label {
+    display: none;
+  }
+
+  .dock.crowded .dock-btn.danger {
+    width: auto;
+    padding: 0 13px;
+  }
+
+  .dock.crowded .dock-btn.danger .dock-label {
     display: inline;
   }
 }

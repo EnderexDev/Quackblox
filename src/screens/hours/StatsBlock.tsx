@@ -1,17 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Account, type Stats, type User } from "../../api";
 import { getLang, useT } from "../../i18n";
 import { labelOf } from "../../lib/text";
 import { toast } from "../../toast";
 import { HoursChart } from "./HoursChart";
 
+// The games' names, kept for the whole run: the Hours screen mounts again at each visit, and a
+// name asked once (or failed 3 times) is not asked again until the app restarts.
+const known: Record<string, string> = {};
+const asked = new Set<string>();
+const failed = new Map<string, number>();
+
 /** Hours inside a game per account and per game, the most played first. */
 export function StatsBlock({ accounts, appUser, stats, setStats }: { accounts: Account[]; appUser: User | null; stats: Stats | null; setStats: (s: Stats) => void }) {
   const t = useT();
-  const [names, setNames] = useState<Record<string, string>>({});
+  const [names, setNames] = useState<Record<string, string>>(() => ({ ...known }));
   const [confirm, setConfirm] = useState(false);
-  const asked = useRef(new Set<string>());
-  const failed = useRef(new Map<string, number>());
   // The name of each game shown (the three most played of each account), asked once.
   useEffect(() => {
     if (!stats) return;
@@ -21,18 +25,21 @@ export function StatsBlock({ accounts, appUser, stats, setStats }: { accounts: A
         .slice(0, 3)
         .map(([id]) => id),
     );
-    const places = [...new Set(shown)].filter((id) => !asked.current.has(id));
+    const places = [...new Set(shown)].filter((id) => !asked.has(id));
     places.forEach((id) => {
-      asked.current.add(id);
+      asked.add(id);
       api
         .game(id)
-        .then((g) => setNames((n) => ({ ...n, [id]: g.name })))
+        .then((g) => {
+          known[id] = g.name;
+          setNames((n) => ({ ...n, [id]: g.name }));
+        })
         // Asked again at the next reload (a minute), 3 times at most: a refusal at the start is
         // not for ever, and a game gone for good is not asked every minute.
         .catch(() => {
-          const n = (failed.current.get(id) ?? 0) + 1;
-          failed.current.set(id, n);
-          if (n < 3) asked.current.delete(id);
+          const n = (failed.get(id) ?? 0) + 1;
+          failed.set(id, n);
+          if (n < 3) asked.delete(id);
         });
     });
   }, [stats]);
