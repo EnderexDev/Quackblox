@@ -24,20 +24,56 @@
   align-items: stretch;
 }
 
-@media (max-width: 900px) {
-  .screen-play .play-top {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .screen-play .play-game {
-    grid-column: 1 / -1;
-  }
+/* The game's card: one compact row (the game, then its favorites and recents on one sideways
+   line), so three whole account cards fit under it at 980x700, as the mock draws it. */
+.screen-play .play-game {
+  padding: 14px 16px;
 }
 
 /* The label on top and the number right under it, as the mock draws them: the card grows with
    the game's beside it (the server list opened) and the number stays in view. */
 .screen-play .play-number {
-  min-height: 112px;
+  min-height: 104px;
+}
+
+/* Narrow (720): the two numbers stack in one column beside the game, smaller, so the row is no
+   taller than the game's card and the accounts start as high as they can. */
+@media (max-width: 900px) {
+  .screen-play .play-top {
+    grid-template-columns: minmax(0, 1fr) 132px;
+    grid-template-areas:
+      "game today"
+      "game open";
+  }
+
+  .screen-play .play-game {
+    grid-area: game;
+  }
+
+  .screen-play .play-number[data-number="today"] {
+    grid-area: today;
+  }
+
+  .screen-play .play-number[data-number="open"] {
+    grid-area: open;
+  }
+
+  .screen-play .play-number {
+    min-height: 0;
+    padding: 10px 14px;
+  }
+
+  .screen-play .play-number .kit-stat {
+    gap: 2px;
+  }
+
+  .screen-play .play-number .kit-stat-value {
+    font-size: 26px;
+  }
+
+  .screen-play .play-number .kit-stat-value small {
+    font-size: 12px;
+  }
 }
 
 .screen-play .play-number .kit-stat-label {
@@ -52,7 +88,7 @@
 .game-picker {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -106,21 +142,22 @@
 .game-chosen {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
   padding-right: 32px;
   animation: rise var(--t-mid) var(--ease-out);
 }
 
 .screen-play .game-chosen > .game-icon {
-  border-radius: 16px;
+  border-radius: 14px;
 }
 
 .game-chosen-text {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
@@ -140,25 +177,46 @@
   gap: 4px;
 }
 
+/* Servers (or Favorite) on the game's row, at its right, clear of the corner button. */
 .game-actions {
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
-  margin-top: 8px;
 }
 
 .game-actions .pill-btn.small {
   height: 30px;
 }
 
-/* Favorites and recents in one wrapping row: each muted label, then its pills, the next label
-   right after them, so the card stays short. */
+/* Favorites and recents on ONE line that scrolls sideways (GamePicker's ChipRow): each muted
+   label, then its pills, the next label right after them. No scrollbar; the edge where pills are
+   cut fades out (--fade-start, --fade-end), and the wheel moves the line. */
 .game-lists {
+  --fade-start: 0px;
+  --fade-end: 0px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+}
+
+.game-lists::-webkit-scrollbar {
+  display: none;
+}
+
+.game-lists.fade-start {
+  --fade-start: 32px;
+}
+
+.game-lists.fade-end {
+  --fade-end: 32px;
 }
 
 .game-lists .recents,
@@ -179,6 +237,7 @@
 }
 
 .recent {
+  flex: none;
   display: flex;
   align-items: center;
   height: 30px;

@@ -1,6 +1,7 @@
 // The game picked, inside its card on the Play screen: the paste field (no game yet) or the game
-// chosen with the card's corner button to change it, then its favorites and recents as pills.
-import { useRef, useState } from "react";
+// chosen with the card's corner button to change it, then its favorites and recents as pills on
+// one line that scrolls sideways (ChipRow), so the card stays one compact row.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Favorite, type Game } from "../../api";
 import { CloseIcon, LockIcon, SearchIcon, ServerIcon, StarIcon } from "../../components/icons";
 import { useT } from "../../i18n";
@@ -64,7 +65,7 @@ export function GamePicker({
     <div className="game-picker">
       {game ? (
         <div className="game-chosen">
-          <GameIcon game={game} size={76} />
+          <GameIcon game={game} size={64} />
           <div className="game-chosen-text">
             <span className="game-label">{t.gameTitle}</span>
             <span className="game-name">{game.name}</span>
@@ -81,21 +82,21 @@ export function GamePicker({
                 t.anyServer
               )}
             </span>
-            {(!game.linkCode || (!isFavorite && naming === null)) && (
-              <span className="game-actions">
-                {!game.linkCode && (
-                  <button className={`pill-btn ghost small ${browsing ? "on" : ""}`} onClick={() => setBrowsing((b) => !b)} title={t.serversTitle} aria-expanded={browsing}>
-                    <ServerIcon size={15} /> {t.servers}
-                  </button>
-                )}
-                {game.linkCode && !isFavorite && naming === null && (
-                  <button className="pill-btn ghost small" onClick={() => setNaming(game.name)} title={t.favoriteTitle}>
-                    <StarIcon size={15} /> {t.favorite}
-                  </button>
-                )}
-              </span>
-            )}
           </div>
+          {(!game.linkCode || (!isFavorite && naming === null)) && (
+            <span className="game-actions">
+              {!game.linkCode && (
+                <button className={`pill-btn ghost small ${browsing ? "on" : ""}`} onClick={() => setBrowsing((b) => !b)} title={t.serversTitle} aria-expanded={browsing}>
+                  <ServerIcon size={15} /> {t.servers}
+                </button>
+              )}
+              {game.linkCode && !isFavorite && naming === null && (
+                <button className="pill-btn ghost small" onClick={() => setNaming(game.name)} title={t.favoriteTitle}>
+                  <StarIcon size={15} /> {t.favorite}
+                </button>
+              )}
+            </span>
+          )}
           {/* The card's corner button: back to the paste field, for another game. */}
           <button className="kit-corner-btn game-change" onClick={() => { setNaming(null); setBrowsing(false); onPick(null); setTimeout(() => input.current?.focus()); }} title={t.changeGame} aria-label={t.changeGame}>
             <CloseIcon size={14} />
@@ -150,7 +151,7 @@ export function GamePicker({
       )}
       {game && browsing && !game.linkCode && <ServerBrowser game={game} onPick={onPick} />}
       {(favorites.length > 0 || recents.length > 0) && (
-        <div className="game-lists">
+        <ChipRow picked={game}>
           {favorites.length > 0 && (
             <div className="recents" data-list="favorites">
               <span className="recents-label">{t.favorites}</span>
@@ -187,7 +188,7 @@ export function GamePicker({
               </div>
             </div>
           )}
-        </div>
+        </ChipRow>
       )}
     </div>
   );
@@ -198,5 +199,88 @@ export function GameIcon({ game, size }: { game: Game; size: number }) {
     <img className="game-icon" src={game.icon} width={size} height={size} alt="" />
   ) : (
     <span className="game-icon empty" style={{ width: size, height: size }} />
+  );
+}
+
+/**
+ * Favorites and recents on one line that scrolls sideways (no scrollbar). A vertical mouse wheel
+ * over it moves it sideways, and only while it can move, so the screen still scrolls past it. The
+ * edge where chips are cut fades out (.fade-start, .fade-end). A chip that gets the focus is
+ * brought whole into view, and so is the game picked after a pick (it moves to the front of the
+ * recents). Under the pointer, only an x that shows on hover past the right edge of a chip whose
+ * name was whole is brought in: a pick moves the chips under a still pointer, and following every
+ * chip it lands on would scroll the picked one away.
+ */
+function ChipRow({ picked, children }: { picked: Game | null; children: React.ReactNode }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ start: false, end: false });
+  const measure = () => {
+    const el = row.current;
+    if (!el) return;
+    const start = el.scrollLeft > 1;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setFade((f) => (f.start === start && f.end === end ? f : { start, end }));
+  };
+  /** Scrolls the row (never the screen) so the chip is whole inside it, `room` px clear of the edges. */
+  const reveal = (chip: Element | null, room = 28, back = true) => {
+    const el = row.current;
+    if (!el || !(chip instanceof HTMLElement)) return;
+    const box = el.getBoundingClientRect();
+    const b = chip.getBoundingClientRect();
+    if (b.right > box.right - room) el.scrollLeft += b.right - (box.right - room);
+    else if (back && b.left < box.left + room) el.scrollLeft -= box.left + room - b.left;
+    measure();
+  };
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const before = el.scrollLeft;
+      el.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      if (el.scrollLeft !== before) e.preventDefault();
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    const resize = new ResizeObserver(measure);
+    resize.observe(el);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      resize.disconnect();
+    };
+  }, []);
+  const pickedKey = picked ? `${picked.placeId}-${picked.jobId}-${picked.linkCode}` : "";
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const on = el.querySelector(".recent.on");
+    if (on) reveal(on);
+    else {
+      el.scrollLeft = 0;
+      measure();
+    }
+  }, [pickedKey]);
+  return (
+    <div
+      ref={row}
+      className={`game-lists ${fade.start ? "fade-start" : ""} ${fade.end ? "fade-end" : ""}`}
+      onScroll={measure}
+      onMouseOver={(e) => {
+        const chip = (e.target as Element).closest(".recent");
+        const name = chip?.querySelector(".recent-pick");
+        const el = row.current;
+        if (!chip || !name || !el) return;
+        // After the x shows (it takes room on hover).
+        requestAnimationFrame(() => {
+          const edge = el.getBoundingClientRect().right;
+          if (name.getBoundingClientRect().right <= edge + 0.5) reveal(chip, 0, false);
+        });
+      }}
+      onFocus={(e) => {
+        const chip = (e.target as Element).closest(".recent");
+        if (chip) requestAnimationFrame(() => reveal(chip));
+      }}
+    >
+      {children}
+    </div>
   );
 }
