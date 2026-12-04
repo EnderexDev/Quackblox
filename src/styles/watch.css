@@ -76,8 +76,16 @@
   margin: -4px 0 0 52px;
 }
 
+/* The same soft pill as the webhook's box (shared.css .job-paste input). */
 .ram-limit input {
-  width: 72px;
+  width: 76px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- The drop history: a loose panel, the delete on its corner ---- */
@@ -132,7 +140,8 @@
 /* Time, account, what happened, Roblox's code. Two classes: shared.css's .history-row is older. */
 .screen-watch .history-row {
   display: grid;
-  grid-template-columns: 84px minmax(70px, 0.7fr) minmax(0, 2fr) 46px;
+  /* The time's column fits "12/04, 07:07 PM" (English) on one line. */
+  grid-template-columns: 102px minmax(70px, 0.7fr) minmax(0, 2fr) 46px;
   align-items: center;
   gap: 2px 12px;
   padding: 9px 12px;
@@ -142,6 +151,7 @@
 }
 
 .history-when {
+  white-space: nowrap;
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
