@@ -1,0 +1,43 @@
+/* The Hours screen (src/screens/Hours.tsx). */
+
+.hours-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.chart {
+  width: 100%;
+  height: auto;
+  max-height: 190px;
+}
+
+.chart-grid {
+  stroke: var(--surface-3);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+/* accent-2: the light theme's accent is too pale on its surface for a mark. */
+.chart-bar {
+  fill: var(--accent-2);
+}
+
+.chart-bar.on {
+  fill: var(--accent);
+}
+
+.chart-readout {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-total {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

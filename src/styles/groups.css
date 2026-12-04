@@ -1,0 +1,90 @@
+/* The Groups and profiles screen (src/screens/Groups.tsx). */
+
+/* ---- Groups, profiles and the schedule (Organize.tsx) ---- */
+.org-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.org-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.org-head h3 {
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.org-head .pill-btn {
+  margin-left: auto;
+}
+
+.org-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.org-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.org-name {
+  flex: none;
+  font-weight: 700;
+}
+
+.org-sub {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.org-row.slot {
+  flex-wrap: wrap;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+}
+
+.person.on {
+  border-color: var(--accent);
+}
+
+.person-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+  font-weight: 650;
+  font-size: 13px;
+}
+
+.small-face {
+  width: 26px;
+  height: 26px;
+}

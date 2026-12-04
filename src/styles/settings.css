@@ -1,0 +1,50 @@
+/* The Settings screen (src/screens/Settings.tsx). */
+
+.update-link {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.update-link:not(:disabled):hover {
+  color: var(--text);
+}
+
+.update-link.available {
+  color: var(--accent);
+}
+
+.phone-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.phone-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.phone-qr {
+  width: 168px;
+  height: 168px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.phone-qr svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.phone-link-kind {
+  font-weight: 650;
+  font-size: 13px;
+}
+
+.error-text {
+  color: var(--danger, #f87171);
+}

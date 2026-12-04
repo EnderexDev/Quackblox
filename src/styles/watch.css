@@ -1,0 +1,27 @@
+/* The Watch screen (src/screens/Watch.tsx): the vigia, the drop history, the error codes. */
+
+.ram-limit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ram-limit input {
+  width: 72px;
+}
+
+/* ---- Error code translator ---- */
+.error-lookup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.error-lookup input {
+  flex: 0 0 150px;
+}
+
+.error-lookup .small {
+  flex-basis: 100%;
+}

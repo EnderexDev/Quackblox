@@ -1,14 +1,13 @@
 // Groups of accounts, one-click profiles and the schedule (organize.rs). The lists are saved whole
 // at each change; a slot's last run is the Rust side's to keep.
 import { useEffect, useRef, useState } from "react";
-import type { Game, Group, Lists, Profile, Slot } from "../api";
-import { useT } from "../i18n";
-import { toast } from "../toast";
-import { Toggle } from "./Toggle";
-import { ClockIcon, CloseIcon, LeafIcon, PlayIcon, PlusIcon, TrashIcon, UsersIcon } from "./icons";
-
-/** An account as the pickers show it: its key ("app" or a saved id), its name and face. */
-export type Person = { key: string; name: string; avatar?: string };
+import { createPortal } from "react-dom";
+import type { Game, Group, Lists, Profile, Slot } from "../../api";
+import { Toggle } from "../../components/Toggle";
+import { ClockIcon, CloseIcon, LeafIcon, PlayIcon, PlusIcon, TrashIcon, UsersIcon } from "../../components/icons";
+import { useT } from "../../i18n";
+import type { Person } from "../../state";
+import { toast } from "../../toast";
 
 const newId = () => crypto.randomUUID();
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -280,7 +279,8 @@ function Sheet(p: { title: string; onClose: () => void; children: React.ReactNod
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [p.onClose]);
-  return (
+  // Over the whole window, out of the screen and its panels (a panel can trap a fixed box).
+  return createPortal(
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && p.onClose()}>
       <div className="sheet" role="dialog" aria-label={p.title}>
         <div className="sheet-head">
@@ -291,7 +291,8 @@ function Sheet(p: { title: string; onClose: () => void; children: React.ReactNod
         </div>
         {p.children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

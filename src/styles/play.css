@@ -1,0 +1,679 @@
+/* The Play screen (src/screens/Play.tsx): the game, the numbers, the account cards. */
+
+/* ---- Game picker ---- */
+.game-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.game-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 8px 0 18px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  transition: border-color var(--t-fast);
+}
+
+.game-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.game-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  user-select: text;
+}
+
+.game-search input::placeholder {
+  color: var(--muted);
+}
+
+.game-chosen {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  animation: rise var(--t-mid) var(--ease-out);
+}
+
+.game-chosen-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: auto;
+  min-width: 0;
+}
+
+.game-name {
+  font-size: 17px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recents {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recent {
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  max-width: 260px;
+  transition:
+    background var(--t-fast),
+    border-color var(--t-fast);
+}
+
+.recent:hover {
+  background: var(--surface-3);
+}
+
+.recent.on {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.recent-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 4px;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.recent-pick .game-icon {
+  border-radius: 50%;
+  box-shadow: none;
+}
+
+.recent-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-x {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 3px;
+  border-radius: 50%;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--t-fast);
+}
+
+.recent:hover .recent-x {
+  opacity: 1;
+}
+
+.recent-x:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+/* ---- Account cards ---- */
+.cards {
+  display: grid;
+  /* 240: Jogar and the three round buttons (rejoin, eco, mute) on one line. */
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.account-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  object-fit: cover;
+  flex: none;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.menu-wrap {
+  position: relative;
+  margin-left: auto;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: 34px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--blur-popup);
+  backdrop-filter: var(--blur-popup);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-popup);
+  animation: rise var(--t-fast) var(--ease-out);
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  text-align: left;
+}
+
+.menu button:hover {
+  background: var(--surface-3);
+}
+
+.menu button.danger {
+  color: var(--danger);
+}
+
+.account-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.account-name {
+  font-size: 16px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-text .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-text .small + .small {
+  margin-top: 6px;
+}
+
+.card.missing .avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.add-card {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: transparent;
+  border: 1.5px dashed var(--surface-3);
+  min-height: 210px;
+  color: var(--text);
+}
+
+.add-card:hover {
+  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.add-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.add-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.avatar-wrap {
+  position: relative;
+  flex: none;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.card-actions .round-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+.card-actions .pill-btn.wide {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The N of Ctrl+Shift+N, a key cap on the avatar's corner. */
+.hotkey-chip {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--glass-strong);
+  border: 1px solid var(--surface-3);
+  border-bottom-width: 2px;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mute-btn.on {
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  color: var(--danger);
+}
+
+.mute-btn.on:not(:disabled):hover {
+  background: color-mix(in srgb, var(--danger) 30%, transparent);
+  color: var(--danger);
+}
+
+/* An account with a color of his: a strip on the card's left edge and a dot by the name. */
+.card.account.colored {
+  box-shadow: inset 3px 0 0 var(--acc);
+}
+
+.color-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--acc);
+  vertical-align: 1px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* The numbers wrap below the count as one piece when the card is too narrow for both. */
+.live-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin-top: -2px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  animation: rise var(--t-mid) var(--ease-out);
+  transition: background var(--t-fast);
+}
+
+.live-line:not(:disabled):hover {
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+}
+
+.live-line:disabled {
+  opacity: 1;
+}
+
+.live-line.starting .live-dot {
+  background: var(--accent-2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 22%, transparent);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+/* Dropped, or never got in: red, the error dialog is on screen. */
+.live-line.down {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.live-line.down:not(:disabled):hover {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+}
+
+.live-line.down .live-dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.rejoin-btn.on {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+}
+
+.rejoin-btn.on:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: var(--accent);
+}
+
+.live-label {
+  margin-right: auto;
+  white-space: nowrap;
+}
+
+.live-stats {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.live-stat {
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-stat b {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* A narrow card always gives the numbers a line of their own, centred; a wide one keeps them
+   on the right of the count. */
+.card.account {
+  container-type: inline-size;
+}
+
+@container (max-width: 290px) {
+  .live-stats {
+    flex-basis: 100%;
+    justify-content: center;
+    margin-left: 0;
+  }
+}
+
+/* ---- Dragging a saved account's card to another place ---- */
+/* pan-y: a finger sliding up or down still scrolls the list; sideways it drags the card. */
+.card.movable {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.card.dragging {
+  cursor: grabbing;
+  position: relative;
+  z-index: 2;
+  transform: scale(1.03);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: var(--shadow-popup);
+  animation: none;
+}
+
+/* ---- Presence: the dot on each avatar and the line under the name ---- */
+.presence-dot {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 3px solid var(--bg);
+  background: var(--muted);
+}
+
+.presence-dot.site {
+  background: var(--blue);
+}
+
+.presence-dot.game {
+  background: var(--green);
+}
+
+.presence-dot.studio {
+  background: var(--accent-2);
+}
+
+.account-text .presence-text {
+  margin-top: 4px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.presence-text.site {
+  color: var(--blue);
+}
+
+.presence-text.game {
+  color: var(--green);
+}
+
+.presence-text.studio {
+  color: var(--accent-2);
+}
+
+/* The wait for room in a full server, in place of the Play button. */
+.pill-btn.waiting {
+  color: var(--accent-2);
+  font-size: 12.5px;
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+/* "Mesmo servidor", beside "Jogar com todas". */
+.same-server {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  align-self: center;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.same-server + .pill-btn {
+  margin-left: 0;
+}
+
+/* ---- Servers of the game picked ---- */
+.game-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.servers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  animation: rise var(--t-mid) var(--ease-out);
+}
+
+.servers-head,
+.servers-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.servers-foot .pill-btn {
+  margin-left: auto;
+}
+
+.server-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.server {
+  display: grid;
+  grid-template-columns: minmax(60px, 1fr) 54px 64px 60px auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px 5px 10px;
+  border-radius: var(--r-sm);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.server:hover,
+.server.on {
+  background: var(--surface-2);
+}
+
+.server-fill {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.server-fill span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+}
+
+.server-count {
+  font-weight: 700;
+}
+
+.server-stat {
+  white-space: nowrap;
+}
+
+/* The app's card has the tag and the menu: the tag takes the free space, the menu sits after it. */
+.tag + .menu-wrap {
+  margin-left: 0;
+}
+
+.tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- The top row: the game, and the day's two numbers beside it (below it in a narrow window) ---- */
+.play-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 12px;
+  align-items: start;
+}
+
+.play-numbers {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .play-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .play-numbers {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* A big thin number with a small label (played today, Roblox open). */
+.number-card {
+  justify-content: space-between;
+  min-height: 108px;
+}
+
+.number-label {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.number-big {
+  font-size: 40px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.number-big small {
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}

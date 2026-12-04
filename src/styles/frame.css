@@ -1,0 +1,423 @@
+/* The frame: the aura behind everything, the top bar, the icon rail, the screen's area and the
+   dock of open Roblox windows. Loose panels 12px apart, their corners and shadow from the kit
+   (kit.css). A screen's own look lives in its stylesheet, never here. */
+
+/* ---- The aura: Quackify's idle violet and amber, still behind the glass ----
+   It used to drift (an 18 s transform loop). Moving a 90 px blur that size made WebView2's GPU
+   process redraw it every frame: about 0.3 of a core and 14% of the GPU with the window idle
+   (measured 12/11/26, tools/idle-cost.ps1). Still, it is drawn once. */
+.aura {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+}
+
+.aura-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: var(--aura-opacity);
+}
+
+.aura-blob.a {
+  width: 55%;
+  height: 60%;
+  left: -4%;
+  top: -14%;
+  background: hsl(258 45% 30%);
+}
+
+.aura-blob.b {
+  width: 60%;
+  height: 65%;
+  right: -12%;
+  top: 22%;
+  background: hsl(24 55% 40%);
+}
+
+.aura-blob.c {
+  width: 40%;
+  height: 45%;
+  left: 26%;
+  bottom: -18%;
+  background: hsl(46 80% 40%);
+  opacity: calc(var(--aura-opacity) * 0.6);
+}
+
+/* ---- The window: the top bar, then the rail beside the screen, then the dock ---- */
+.app {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: var(--kit-titlebar-h) minmax(0, 1fr) auto;
+  /* minmax(0, 1fr): a screen's wide row (the schedule's) never widens the window past its width. */
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  padding: 0 12px 12px;
+}
+
+/* A loose panel of the frame (the rail, the dock). With .kit-panel for the corners and shadow. */
+.panel {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  border-radius: var(--kit-r-panel);
+}
+
+.shell {
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+}
+
+/* The screen picked: no panel of its own, its blocks are the panels (shared.css). It scrolls
+   alone; the top bar, the rail and the dock stay. */
+.screen {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-radius: var(--kit-r-panel);
+}
+
+/* ---- Top bar: logo, "Quackblox / screen" and the mood, the multi, the palette ---- */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 0 0 4px;
+}
+
+.logo {
+  flex: none;
+  border-radius: 11px;
+  user-select: none;
+}
+
+.topbar .logo {
+  border-radius: 8px;
+}
+
+/* "Quackblox / screen" over the mood. The title and the space after the multi's pill share the
+   room left, so the pill sits near the middle. The title is never narrower than the screen's
+   name nor 160px (room for "<name> caiu!", the mood that matters most): a narrow window cuts the
+   pill's text first, then the mood past that width. */
+.topbar-title {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.2;
+}
+
+.topbar-grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.topbar-crumb {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.topbar-crumb b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* What the clients are doing (the mascot's line before the redesign). Width 0 and at least the
+   title's or 160px: it widens the title to 160px at most, and takes all of it. */
+.topbar-mood {
+  width: 0;
+  min-width: max(100%, 160px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.topbar-mood.panic {
+  color: var(--danger);
+}
+
+.topbar-mood.cheering {
+  color: var(--green);
+}
+
+/* Room for the window's own buttons (3 of 30px, 6px apart, 6px from the palette): the title bar
+   task mounts them in this slot and lets it size itself. */
+.topbar-end {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  width: 108px;
+}
+
+.multi-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--kit-r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.multi-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pill-link {
+  flex: none;
+  margin: 0 -8px 0 2px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.multi-pill .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 22%, transparent);
+}
+
+.multi-pill.wait .dot {
+  background: var(--accent-2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-2) 22%, transparent);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.palette-btn {
+  flex: none;
+}
+
+/* ---- The icon rail ---- */
+.rail {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 60px;
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.rail-grow {
+  flex: 1;
+}
+
+.rail-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--muted);
+  transition:
+    color var(--t-fast),
+    background var(--t-fast);
+}
+
+.rail-btn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.rail-btn.on {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.rail-btn:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* The screen's name beside the button, on hover and on keyboard focus. */
+.rail-tip {
+  position: absolute;
+  left: calc(100% + 14px);
+  top: 50%;
+  transform: translate(-4px, -50%);
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-popup);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--t-fast),
+    transform var(--t-fast) var(--ease-out);
+}
+
+.rail-btn:hover .rail-tip,
+.rail-btn:focus-visible .rail-tip {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+/* ---- The dock: the open Roblox windows, while there is one ---- */
+.dock {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  margin-top: 12px;
+  padding: 0 10px 0 16px;
+  min-width: 0;
+  animation: rise var(--t-mid) var(--ease-out);
+}
+
+.dock-count {
+  flex: none;
+  font-weight: 650;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* One pill per account with a window. Many of them shrink to the face, then scroll inside. */
+.dock-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dock-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.dock-chip {
+  flex: 0 1 auto;
+  min-width: 36px;
+  max-width: 170px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px 0 3px;
+  border-radius: var(--kit-r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  transition: background var(--t-fast);
+}
+
+.dock-chip:hover {
+  background: var(--surface-3);
+}
+
+.dock-face {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  object-fit: cover;
+}
+
+.dock-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+.dock-btn svg {
+  flex: none;
+}
+
+/* A dock short of room keeps the buttons' icons (their name in the tooltip), so the accounts'
+   names stay readable; Close all still says it is asking. Short of room: narrower than 760px, or
+   narrower than 1000px with three pills or more counting "Pôr nos lugares" (.crowded, Dock.tsx).
+   The .dock in each selector outweighs .pill-btn.small's padding. */
+@container (max-width: 760px) {
+  .dock .dock-btn {
+    width: 30px;
+    padding: 0;
+  }
+
+  .dock .dock-label {
+    display: none;
+  }
+
+  .dock .dock-btn.danger {
+    width: auto;
+    padding: 0 13px;
+  }
+
+  .dock .dock-btn.danger .dock-label {
+    display: inline;
+  }
+}
+
+@container (max-width: 1000px) {
+  .dock.crowded .dock-btn {
+    width: 30px;
+    padding: 0;
+  }
+
+  .dock.crowded .dock-label {
+    display: none;
+  }
+
+  .dock.crowded .dock-btn.danger {
+    width: auto;
+    padding: 0 13px;
+  }
+
+  .dock.crowded .dock-btn.danger .dock-label {
+    display: inline;
+  }
+}
+
+/* The notices sit above the dock while it shows. */
+.app.docked ~ .toasts {
+  bottom: 84px;
+}
