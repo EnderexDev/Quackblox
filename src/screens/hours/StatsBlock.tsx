@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Account, type Stats, type User } from "../../api";
 import { TrashIcon } from "../../components/icons";
+import { HoursValue } from "../../components/HoursValue";
 import { ScreenTitle } from "../../components/ScreenTitle";
 import { getLang, useT } from "../../i18n";
 import { playedToday } from "../../lib/hours";
@@ -13,25 +14,6 @@ import { HoursChart, weekSecs } from "./HoursChart";
 const known: Record<string, string> = {};
 const asked = new Set<string>();
 const failed = new Map<string, number>();
-
-/** A span of time as the Play screen's "played today" writes it: whole hours and minutes, cut
- * down (never rounded), the hours left out under one. */
-function Span({ secs }: { secs: number }) {
-  const hours = Math.floor(secs / 3600);
-  const minutes = Math.floor((secs % 3600) / 60);
-  return (
-    <span className="kit-stat-value">
-      {hours > 0 && (
-        <>
-          {hours}
-          <small>h</small>{" "}
-        </>
-      )}
-      {minutes}
-      <small>min</small>
-    </span>
-  );
-}
 
 /** Hours inside a game per account and per game, the most played first. */
 export function StatsBlock({ accounts, appUser, stats, setStats }: { accounts: Account[]; appUser: User | null; stats: Stats | null; setStats: (s: Stats) => void }) {
@@ -98,13 +80,13 @@ export function StatsBlock({ accounts, appUser, stats, setStats }: { accounts: A
         <div className="kit-card" data-number="today">
           <div className="kit-stat">
             <span className="kit-stat-label">{t.hoursToday}</span>
-            <Span secs={playedToday(stats)} />
+            <HoursValue secs={playedToday(stats)} />
           </div>
         </div>
         <div className="kit-card" data-number="week">
           <div className="kit-stat">
             <span className="kit-stat-label">{t.hoursWeek}</span>
-            <Span secs={weekSecs(stats)} />
+            <HoursValue secs={weekSecs(stats)} />
           </div>
         </div>
         <div className="kit-card" data-number="since">

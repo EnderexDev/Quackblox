@@ -9,5 +9,8 @@ export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1
 export const secsOnDay = (stats: Stats, day: string, user = "") =>
   Object.entries(stats.days?.[day] ?? {}).reduce((n, [u, s]) => (!user || u === user ? n + s : n), 0);
 
+/** Whole hours and the minutes left over (4h 0min, 0h 12min): how the big numbers read seconds. */
+export const splitHours = (secs: number) => ({ hours: Math.floor(secs / 3600), minutes: Math.floor((secs % 3600) / 60) });
+
 /** Seconds played today, by every account or by one. */
 export const playedToday = (stats: Stats, user = "") => secsOnDay(stats, dayKey(new Date()), user);
