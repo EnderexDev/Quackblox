@@ -25,60 +25,73 @@ export function VigiaBlock({ settings, saving, onSave }: { settings: VigiaSettin
       .finally(() => setChecking(false));
   };
   return (
-    <section className="block vigia">
-      <div className="block-head">
+    <>
+      <div className="block-head watch-head">
         <h2>{t.vigiaTitle}</h2>
         <span className="muted small">{t.vigiaHint}</span>
       </div>
-      <div className="vigia-rows">
-        <div className="vigia-row">
-          <label className="footer-toggle">
-            <Toggle on={settings.alertWindows} disabled={saving} onChange={(v) => onSave({ alertWindows: v })} />
-            {t.alertWindows}
-          </label>
-          <button className="pill-btn ghost small" onClick={() => api.testWindows().catch(toast)}>
-            {t.test}
-          </button>
+      <div className="vigia-cards">
+        <div className="kit-card vigia-card vigia-notices">
+          <h3>{t.vigiaNotices}</h3>
+          <div className="vigia-row">
+            <label className="footer-toggle">
+              <Toggle on={settings.alertWindows} disabled={saving} onChange={(v) => onSave({ alertWindows: v })} />
+              {t.alertWindows}
+            </label>
+            <button className="pill-btn ghost small" onClick={() => api.testWindows().catch(toast)}>
+              {t.test}
+            </button>
+            <span className="vigia-why">{t.alertWindowsHint}</span>
+          </div>
+          <div className="vigia-row">
+            <label className="footer-toggle">
+              <Toggle
+                on={settings.alertDiscord}
+                disabled={saving}
+                onChange={(v) => onSave(v && typed !== settings.discordWebhook ? { alertDiscord: v, discordWebhook: typed } : { alertDiscord: v })}
+              />
+              {t.alertDiscord}
+            </label>
+            <span className="vigia-why">{t.alertDiscordTitle}</span>
+          </div>
+          <form
+            className="job-paste webhook"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onSave({ discordWebhook: typed, alertDiscord: typed ? settings.alertDiscord : false }).then((ok) => ok && notify(t.webhookSaved, "info"));
+            }}
+          >
+            <input type="password" value={webhook} placeholder={t.webhookPlaceholder} onChange={(e) => setWebhook(e.target.value)} spellCheck={false} autoComplete="off" />
+            <button className="pill-btn ghost small" type="button" disabled={!typed} onClick={() => api.testDiscord(typed).then(() => notify(t.testSent, "info")).catch(toast)}>
+              {t.test}
+            </button>
+            <button className="pill-btn small" disabled={saving || typed === settings.discordWebhook}>
+              {t.webhookSave}
+            </button>
+          </form>
         </div>
-        <div className="vigia-row">
-          <label className="footer-toggle" title={t.alertDiscordTitle}>
-            <Toggle
-              on={settings.alertDiscord}
-              disabled={saving}
-              onChange={(v) => onSave(v && typed !== settings.discordWebhook ? { alertDiscord: v, discordWebhook: typed } : { alertDiscord: v })}
-            />
-            {t.alertDiscord}
-          </label>
+        <div className="kit-card vigia-card vigia-logins">
+          <h3>{t.vigiaLogins}</h3>
+          <div className="vigia-row">
+            <label className="footer-toggle">
+              <Toggle on={settings.loginCheck} disabled={saving} onChange={(v) => onSave({ loginCheck: v })} />
+              {t.loginCheck}
+            </label>
+            <button className="pill-btn ghost small" disabled={checking} onClick={checkNow}>
+              {checking ? t.checking2 : t.checkNow}
+            </button>
+            <span className="vigia-why">{t.loginCheckTitle}</span>
+          </div>
         </div>
-        <form
-          className="job-paste webhook"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSave({ discordWebhook: typed, alertDiscord: typed ? settings.alertDiscord : false }).then((ok) => ok && notify(t.webhookSaved, "info"));
-          }}
-        >
-          <input type="password" value={webhook} placeholder={t.webhookPlaceholder} onChange={(e) => setWebhook(e.target.value)} spellCheck={false} autoComplete="off" />
-          <button className="pill-btn ghost small" type="button" disabled={!typed} onClick={() => api.testDiscord(typed).then(() => notify(t.testSent, "info")).catch(toast)}>
-            {t.test}
-          </button>
-          <button className="pill-btn small" disabled={saving || typed === settings.discordWebhook}>
-            {t.webhookSave}
-          </button>
-        </form>
-        <div className="vigia-row">
-          <label className="footer-toggle" title={t.loginCheckTitle}>
-            <Toggle on={settings.loginCheck} disabled={saving} onChange={(v) => onSave({ loginCheck: v })} />
-            {t.loginCheck}
-          </label>
-          <button className="pill-btn ghost small" disabled={checking} onClick={checkNow}>
-            {checking ? t.checking2 : t.checkNow}
-          </button>
-        </div>
-        <div className="vigia-row">
-          <label className="footer-toggle" title={t.ramLimitTitle}>
-            <Toggle on={settings.ramLimitMb > 0} disabled={saving} onChange={(v) => onSave({ ramLimitMb: v ? Math.max(500, Number(ram) || 3000) : 0 })} />
-            {t.ramLimit}
-          </label>
+        <div className="kit-card vigia-card vigia-memory">
+          <h3>{t.vigiaMemory}</h3>
+          <div className="vigia-row">
+            <label className="footer-toggle">
+              <Toggle on={settings.ramLimitMb > 0} disabled={saving} onChange={(v) => onSave({ ramLimitMb: v ? Math.max(500, Number(ram) || 3000) : 0 })} />
+              {t.ramLimit}
+            </label>
+            <span className="vigia-why">{t.ramLimitTitle}</span>
+          </div>
           <form
             className="ram-limit"
             onSubmit={(e) => {
@@ -96,16 +109,17 @@ export function VigiaBlock({ settings, saving, onSave }: { settings: VigiaSettin
               </button>
             )}
           </form>
+          {settings.ramLimitMb > 0 && (
+            <div className="vigia-row">
+              <label className="footer-toggle">
+                <Toggle on={settings.ramReopen} disabled={saving} onChange={(v) => onSave({ ramReopen: v })} />
+                {t.ramReopen}
+              </label>
+              <span className="vigia-why">{t.ramReopenHint}</span>
+            </div>
+          )}
         </div>
-        {settings.ramLimitMb > 0 && (
-          <div className="vigia-row">
-            <label className="footer-toggle">
-              <Toggle on={settings.ramReopen} disabled={saving} onChange={(v) => onSave({ ramReopen: v })} />
-              {t.ramReopen}
-            </label>
-          </div>
-        )}
       </div>
-    </section>
+    </>
   );
 }

@@ -1,16 +1,80 @@
-/* The Hours screen (src/screens/Hours.tsx). */
+/* The Hours screen (src/screens/Hours.tsx): the title, three big numbers, then one loose panel with
+   the chart and the rows of each account, the reset on its corner. */
+
+.screen-hours .hours-head {
+  padding: 4px 6px 0;
+}
+
+/* ---- Today, this week, counting since ---- */
+.hours-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--kit-gap);
+}
+
+.hours-numbers .kit-card {
+  padding: 16px 18px 18px;
+}
+
+.hours-numbers .kit-stat-value {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .hours-numbers .kit-stat-value {
+    font-size: 36px;
+  }
+}
+
+/* ---- The panel: the chart, then the accounts ---- */
+.screen-hours .stats {
+  position: relative;
+}
 
 .hours-chart {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 10px;
+  margin-bottom: 4px;
 }
 
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* Room for the corner button; more while it asks to confirm (its text shows). */
+.screen-hours .has-corner .chart-controls {
+  padding-right: 36px;
+}
+
+.screen-hours .has-corner:has(.confirming) .chart-controls {
+  padding-right: 190px;
+}
+
+.chart-controls .kit-seg {
+  flex: none;
+}
+
+.screen-hours .kit-corner-btn.confirming {
+  width: auto;
+  display: inline-flex;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* HoursChart draws at the box's width in pixels, so the picture keeps its size: no scaling here. */
 .chart {
+  display: block;
   width: 100%;
   height: auto;
-  max-height: 190px;
 }
 
 .chart-grid {
@@ -35,6 +99,16 @@
 .chart-readout {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- One row per account: name, total, its three games ---- */
+.screen-hours .stats-list {
+  gap: 4px;
+}
+
+.screen-hours .stats-row {
+  padding: 10px 14px;
+  border-radius: 12px;
 }
 
 .stats-total {

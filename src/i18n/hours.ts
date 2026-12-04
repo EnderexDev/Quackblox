@@ -16,6 +16,9 @@ export const pt = {
   statsEmpty: "Nenhuma hora contada ainda. Conta o tempo de quem entra pelo Quackblox.",
   statsReset: "Zerar",
   statsResetConfirm: "Clica de novo pra zerar",
+  hoursToday: "Hoje",
+  hoursWeek: "Esta semana",
+  hoursSince: "Contando desde",
   statsOthers: (n: number) => `+${n} ${n === 1 ? "jogo" : "jogos"}`,
   hours: (s: number) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${(s / 3600).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h`),
 };
@@ -35,6 +38,9 @@ export const en: typeof pt = {
   statsEmpty: "No hours counted yet. It counts the time of whoever joins through Quackblox.",
   statsReset: "Reset",
   statsResetConfirm: "Click again to reset",
+  hoursToday: "Today",
+  hoursWeek: "This week",
+  hoursSince: "Counting since",
   statsOthers: (n) => `+${n} ${n === 1 ? "game" : "games"}`,
   hours: (s) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${(s / 3600).toLocaleString("en", { maximumFractionDigits: 1 })} h`),
 };
