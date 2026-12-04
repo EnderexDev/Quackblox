@@ -10,7 +10,8 @@
     "app:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "app:build": "tauri build",
     "setup:build": "node scripts/build-setup.mjs",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "ui:shot": "node tools/ui-shot.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
