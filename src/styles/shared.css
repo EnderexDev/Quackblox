@@ -589,7 +589,9 @@ body.idle .setup-progress.endless i {
   padding: 10px;
 }
 
+/* flex: none: a long list shrinks, never the search (it was squeezed to half its height). */
 .palette-search {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
