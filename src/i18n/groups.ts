@@ -11,7 +11,10 @@ export const pt = {
   slotClose: "Fechar",
 
   // Groups, profiles and the schedule (phase 4)
-  orgTitle: "Grupos e perfis",
+  // The screen's big title, its second part dimmed: "Grupos e perfis".
+  orgTitleLead: "Grupos",
+  orgTitleDim: "e perfis",
+  openNow: (n: number, of: number) => `${n} de ${of} ${of === 1 ? "aberta" : "abertas"}`,
   orgHint: "Um grupo junta contas pra abrir de uma vez. Um perfil guarda o jogo, as contas, o econômico e a grade, e a agenda abre ele num horário.",
   groups: "Grupos",
   newGroup: "Novo grupo",
@@ -61,7 +64,9 @@ export const en: typeof pt = {
   slotClose: "Close",
 
   // Groups, profiles and the schedule (phase 4)
-  orgTitle: "Groups and profiles",
+  orgTitleLead: "Groups",
+  orgTitleDim: "and profiles",
+  openNow: (n: number, of: number) => `${n} of ${of} open`,
   orgHint: "A group gathers accounts to open at once. A profile keeps the game, the accounts, eco and the grid, and the schedule opens it at a set time.",
   groups: "Groups",
   newGroup: "New group",
