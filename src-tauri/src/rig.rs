@@ -32,7 +32,7 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, M
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, HTBOTTOMRIGHT, HTCAPTION, IsWindowVisible, WM_NCLBUTTONDOWN, WM_SYSCOMMAND, GetWindowLongPtrW, GetWindowRect, MA_NOACTIVATE, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
+    EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, IsWindowVisible, WM_NCLBUTTONDOWN, WM_SYSCOMMAND, GetWindowLongPtrW, GetWindowRect, MA_NOACTIVATE, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
     WS_EX_LAYERED, WS_EX_TRANSPARENT, STYLESTRUCT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
     WINDOWPOS, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WS_EX_NOACTIVATE,
 };
@@ -268,7 +268,7 @@ unsafe extern "system" fn keep_away(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
         // A drag or a resize by the frame (a drag region's start_dragging posts WM_NCLBUTTONDOWN
         // with HTCAPTION) would start Windows' modal move loop, which follows the real mouse.
         // Refused and logged, so a test can still see that the drag was asked for.
-        WM_NCLBUTTONDOWN if (HTCAPTION..=HTBOTTOMRIGHT).contains(&(wparam.0 as u32)) => {
+        WM_NCLBUTTONDOWN if wparam.0 as u32 == HTCAPTION || (HTLEFT..=HTBOTTOMRIGHT).contains(&(wparam.0 as u32)) => {
             eprintln!("rig: drag or resize by the frame (hit {}) refused", wparam.0);
             return LRESULT(0);
         }

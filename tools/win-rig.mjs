@@ -104,7 +104,7 @@ function freePort() {
 // ---- DevTools ---------------------------------------------------------------------------------
 
 async function page(port) {
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(3000) })).json();
   const p = targets.find((t) => t.type === "page" && t.url.includes("tauri.localhost"));
   if (!p) throw new Error("no Quackblox page on the DevTools port yet");
   return p;
@@ -113,7 +113,8 @@ async function page(port) {
 async function cdp(port) {
   const ws = new WebSocket((await page(port)).webSocketDebuggerUrl);
   await new Promise((ok, fail) => {
-    ws.addEventListener("open", ok, { once: true });
+    const timer = setTimeout(() => fail(new Error("DevTools socket did not open in 5 s")), 5000);
+    ws.addEventListener("open", () => (clearTimeout(timer), ok()), { once: true });
     ws.addEventListener("error", () => fail(new Error("DevTools socket did not open")), { once: true });
   });
   let id = 0;
@@ -128,7 +129,15 @@ async function cdp(port) {
   const send = (method, params = {}) =>
     new Promise((ok, fail) => {
       const n = ++id;
-      pending.set(n, (m) => (m.error ? fail(new Error(`${method}: ${m.error.message}`)) : ok(m.result)));
+      // 60 s: an eval may await a slow promise, but nothing waits forever.
+      const timer = setTimeout(() => {
+        pending.delete(n);
+        fail(new Error(`${method}: no answer in 60 s`));
+      }, 60000);
+      pending.set(n, (m) => {
+        clearTimeout(timer);
+        m.error ? fail(new Error(`${method}: ${m.error.message}`)) : ok(m.result);
+      });
       ws.send(JSON.stringify({ id: n, method, params }));
     });
   return { send, close: () => ws.close() };
@@ -184,7 +193,7 @@ async function build(runDir) {
     console.error(`win-rig: building ${repo} into ${target} (--jobs ${jobs})`);
     const t0 = Date.now();
     const cli = join(repo, "node_modules", "@tauri-apps", "cli", "tauri.js");
-    if (!existsSync(cli)) die("node_modules missing in this worktree: run npm ci first");
+    if (!existsSync(cli)) throw new Error("node_modules missing in this worktree: run npm ci first");
     const r = spawnSync(process.execPath, [cli, "build", "--debug", "--no-bundle", "--config", conf], {
       cwd: repo,
       // The build talks on stderr: stdout carries only the JSON answer.
@@ -192,7 +201,7 @@ async function build(runDir) {
       env: { ...process.env, CARGO_TARGET_DIR: target, CARGO_BUILD_JOBS: String(jobs), QUACKBLOX_RIG: "" },
       windowsHide: true,
     });
-    if (r.status !== 0) die(`build failed (exit ${r.status})`);
+    if (r.status !== 0) throw new Error(`build failed (exit ${r.status})`);
     const exe = join(runDir, "quackblox-rig.exe");
     copyFileSync(join(target, "debug", "quackblox.exe"), exe);
     console.error(`win-rig: built in ${Math.round((Date.now() - t0) / 1000)} s`);
@@ -212,7 +221,13 @@ async function start() {
   const runDir = join(root, "runs", id);
   mkdirSync(runDir, { recursive: true });
   mkdirSync(dirname(statePath), { recursive: true });
-  const exe = await build(runDir);
+  let exe;
+  try {
+    exe = await build(runDir);
+  } catch (e) {
+    rmSync(runDir, { recursive: true, force: true });
+    die(e.message);
+  }
   const port = await freePort();
   const fgBefore = ps("fg");
   const log = join(runDir, "app.log");
@@ -248,11 +263,17 @@ async function start() {
   writeFileSync(statePath, JSON.stringify(state, null, 1));
   // Watches the foreground while the window is born; ends the rig if it is ever in front or on screen.
   let watchedEarly = null;
-  const watch = psAsync("watch", child.pid, 15000).then((w) => (watchedEarly = w));
+  let watchFailed = null;
+  const watch = psAsync("watch", child.pid, 15000)
+    .then((w) => (watchedEarly = w))
+    .catch((e) => {
+      watchFailed = e;
+      return null;
+    });
   let ready = false;
   for (let i = 0; i < 120 && !ready; i++) {
     await sleep(500);
-    if (watchedEarly?.violations.length) break;
+    if (watchedEarly?.violations.length || watchFailed) break;
     if (child.exitCode !== null) break;
     try {
       if (!state.hwnd) state.hwnd = ps("find", child.pid).hwnd;
@@ -261,6 +282,10 @@ async function start() {
   }
   writeFileSync(statePath, JSON.stringify(state, null, 1));
   const watched = await watch;
+  if (!watched) {
+    stopRun(state);
+    die(`stopped: the foreground watch failed (${watchFailed?.message ?? "no answer"})`);
+  }
   if (watched.violations.length) {
     stopRun(state);
     die(`stopped: ${watched.violations.join("; ")}`);
@@ -393,6 +418,7 @@ switch (cmd) {
   case "hit": {
     const s = needState();
     let [x, y] = [Number(a), Number(b)];
+    if (a === undefined || b === undefined || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) die("hit <x> <y> [css], x and y numbers >= 0");
     if (c === "css") {
       // CSS px of the page: the client area's offset in the window, then the scale.
       const st = ps("state", s.hwnd, s.pid);
