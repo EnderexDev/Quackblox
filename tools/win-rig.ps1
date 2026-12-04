@@ -3,13 +3,13 @@
 # activates a window or changes the foreground. Prints one JSON object.
 #   win-rig.ps1 find <pid>                      the rig's main window (top level, title Quackblox)
 #   win-rig.ps1 check <pid> <exe> <hwnd>        whether the pid is still the rig's exe and the hwnd still its window
-#   win-rig.ps1 state <hwnd> <pid>              visible, minimized, maximized, styles, rects, dpi, foreground
+#   win-rig.ps1 state <hwnd> <pid> <ident>      visible, minimized, maximized, styles, rects, dpi, foreground
 #   win-rig.ps1 shot <hwnd> <out.png> [client] [page.png]  PrintWindow flag 2, the client area from page.png when given
 #   win-rig.ps1 hit <hwnd> <x> <y>              WM_NCHITTEST by SendMessageTimeout, x y in physical px from the window's top left
 #   win-rig.ps1 size <hwnd> <w> <h>             client area of w x h logical px, no move, no activation, no z-order change
 #   win-rig.ps1 sys <hwnd> <min|max|restore|close>   posts WM_SYSCOMMAND (close: WM_CLOSE)
 #   win-rig.ps1 fg                              the foreground window and its process
-#   win-rig.ps1 watch <pid> <ms> <exe>          foreground every 100 ms for ms; flags any window of the rig or its
+#   win-rig.ps1 watch <pid> <ms> <exe> <ident>  foreground every 100 ms for ms; flags any window of the rig or its
 #                                               WebView2 processes in front or drawn on a monitor, and ends the rig
 param([string]$Cmd, [string]$P1, [string]$P2, [string]$P3, [string]$P4)
 $ErrorActionPreference = 'Stop'
@@ -135,21 +135,14 @@ $WS = [ordered]@{ WS_POPUP = 0x80000000; WS_CHILD = 0x40000000; WS_MINIMIZE = 0x
 $WSEX = [ordered]@{ WS_EX_NOACTIVATE = 0x08000000; WS_EX_NOREDIRECTIONBITMAP = 0x00200000; WS_EX_LAYERED = 0x00080000; WS_EX_APPWINDOW = 0x00040000; WS_EX_CONTROLPARENT = 0x00010000; WS_EX_TOOLWINDOW = 0x00000080; WS_EX_CLIENTEDGE = 0x00000200; WS_EX_WINDOWEDGE = 0x00000100; WS_EX_TOPMOST = 0x00000008; WS_EX_TRANSPARENT = 0x00000020; WS_EX_ACCEPTFILES = 0x00000010; WS_EX_DLGMODALFRAME = 0x00000001 }
 function Bits($v, $table) { @($table.Keys | Where-Object { ($v -band $table[$_]) -eq $table[$_] -and $table[$_] -ne 0 }) }
 
-# The processes the rig started, at any depth (its WebView2 processes).
-function Family([uint32]$root) {
-  $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId)
-  $out = New-Object System.Collections.Generic.List[uint32]
-  $queue = New-Object System.Collections.Generic.Queue[uint32]
-  $queue.Enqueue($root)
-  while ($queue.Count) {
-    $p = $queue.Dequeue()
-    foreach ($c in $all) {
-      if ($c.ParentProcessId -eq $p -and $c.ProcessId -ne $p -and -not $out.Contains([uint32]$c.ProcessId)) {
-        $out.Add([uint32]$c.ProcessId); $queue.Enqueue([uint32]$c.ProcessId)
-      }
-    }
-  }
-  ,$out.ToArray()
+# The rig's WebView2 processes: msedgewebview2.exe whose command line names this run's identifier
+# (its data folder). Not by parent pid: Windows keeps a dead parent's pid in its children and
+# reuses pids, so a parent pid alone can name one of the owner's programs.
+function Family([string]$ident) {
+  if (-not $ident) { return ,([uint32[]]@()) }
+  $ids = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -Property ProcessId, CommandLine |
+    Where-Object { $_.CommandLine -and $_.CommandLine.Contains($ident) } | ForEach-Object { [uint32]$_.ProcessId })
+  ,([uint32[]]$ids)
 }
 
 # Whether pid is still the exe this run launched, and hwnd still a window of it.
@@ -178,7 +171,7 @@ switch ($Cmd) {
   }
   'state' {
     $h = ToHwnd $P1
-    $family = Family ([uint32]$P2)
+    $family = Family $P3
     if (-not [RigWin]::IsWindow($h)) { Out-Json @{ exists = $false }; break }
     $style = [int64][RigWin]::GetWindowLongPtr($h, -16) -band 0xFFFFFFFF
     $ex = [int64][RigWin]::GetWindowLongPtr($h, -20) -band 0xFFFFFFFF
@@ -240,8 +233,9 @@ switch ($Cmd) {
   'watch' {
     $pid_ = [uint32]$P1
     $exe = $P3
+    $ident = $P4
     if (-not (Ours $pid_ $exe)) { throw "pid $pid_ is not the rig's exe $exe" }
-    $family = Family $pid_
+    $family = Family $ident
     $until = [DateTime]::UtcNow.AddMilliseconds([int]$P2)
     $seen = [ordered]@{}
     $bad = @()
@@ -251,7 +245,7 @@ switch ($Cmd) {
       $f = Fg
       $looks++
       # The WebView2 processes come and go: read again every 2 s or so.
-      if ($looks % 20 -eq 0) { $family = Family $pid_ }
+      if ($looks % 20 -eq 0) { $family = Family $ident }
       if (-not $seen.Contains("$($f.hwnd)")) {
         # A new foreground: its process and its parents, so a window of the rig's WebView2
         # processes counts as the rig's too.

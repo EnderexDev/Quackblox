@@ -205,44 +205,72 @@ pub fn setup(app: &App) -> tauri::Result<()> {
 
 static MAIN: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
-/// The processes started by this one, at any depth (its WebView2 processes), by pid.
-static FAMILY: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+/// The WebView2 processes this one started, at any depth, each with its creation time.
+static FAMILY: std::sync::Mutex<Vec<(u32, u64)>> = std::sync::Mutex::new(Vec::new());
 
+/// When the process was created (100 ns units), or None when it cannot be opened.
+fn created(pid: u32) -> Option<u64> {
+    use windows::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let (mut c, mut e, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+    let ok = unsafe { GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) }.is_ok();
+    let _ = unsafe { CloseHandle(h) };
+    ok.then(|| ((c.dwHighDateTime as u64) << 32) | c.dwLowDateTime as u64)
+}
+
+/// The family again, trusting a parent pid only with the image and the times: a child counts
+/// when it is msedgewebview2.exe and was created after its parent. Windows keeps a dead parent's
+/// pid in its children and reuses pids, so a pid alone could pull in one of the owner's programs
+/// whose dead parent once had this pid (measured 04/12/26: 66 of 854 processes on his PC had a
+/// dead or reused parent pid).
 fn refresh_family() {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
     let Ok(snap) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else { return };
-    let mut all = vec![];
+    let mut webviews = vec![];
     let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
     let mut more = unsafe { Process32FirstW(snap, &mut e) }.is_ok();
     while more {
-        all.push((e.th32ProcessID, e.th32ParentProcessID));
+        let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+        if String::from_utf16_lossy(&e.szExeFile[..len]).eq_ignore_ascii_case("msedgewebview2.exe") {
+            webviews.push((e.th32ProcessID, e.th32ParentProcessID));
+        }
         more = unsafe { Process32NextW(snap, &mut e) }.is_ok();
     }
     let _ = unsafe { CloseHandle(snap) };
-    let mut family = vec![std::process::id()];
+    let Some(own) = created(std::process::id()) else { return };
+    let mut family: Vec<(u32, u64)> = vec![(std::process::id(), own)];
     let mut i = 0;
     while i < family.len() {
-        let parent = family[i];
-        family.extend(all.iter().filter(|&&(pid, pp)| pp == parent && pid != parent && !family.contains(&pid)).map(|&(pid, _)| pid).collect::<Vec<_>>());
+        let (parent, parent_created) = family[i];
+        for &(pid, pp) in &webviews {
+            if pp != parent || family.iter().any(|&(p, _)| p == pid) {
+                continue;
+            }
+            if let Some(c) = created(pid).filter(|&c| c > parent_created) {
+                family.push((pid, c));
+            }
+        }
         i += 1;
     }
     family.remove(0);
     *FAMILY.lock().unwrap_or_else(|e| e.into_inner()) = family;
 }
 
-/// A window of any other process shown or moved: one of this process's children goes the way of
-/// `other_window`.
-unsafe extern "system" fn family_window(hook: HWINEVENTHOOK, event: u32, hwnd: HWND, object: i32, child: i32, thread: u32, time: u32) {
+/// A window of any other process shown or moved: one of this process's WebView2 processes (the
+/// same pid with the same creation time, so a pid reused since the last refresh is not) goes the
+/// way of `other_window`.
+unsafe extern "system" fn family_window(_hook: HWINEVENTHOOK, _event: u32, hwnd: HWND, object: i32, child: i32, _thread: u32, _time: u32) {
     if object != OBJID_WINDOW.0 || child != 0 || hwnd.is_invalid() {
         return;
     }
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
-    if !FAMILY.lock().unwrap_or_else(|e| e.into_inner()).contains(&pid) {
+    let known = FAMILY.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|&&(p, _)| p == pid).map(|&(_, c)| c);
+    if known.is_none() || created(pid) != known {
         return;
     }
-    let _ = (hook, event, thread, time);
     // Layered or not: a Chromium popup can be layered and click-through and still draw.
     guard(hwnd, false);
 }

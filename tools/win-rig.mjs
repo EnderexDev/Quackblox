@@ -36,7 +36,7 @@
 // the front.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { availableParallelism } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -158,6 +158,13 @@ async function cdp(port) {
   return { send, close: () => ws.close() };
 }
 
+/**
+ * The app as when someone looks at it: main.tsx puts body.idle while the window has no focus (the
+ * rig's never has), which pauses the endless animations and the presence and hours polls
+ * (App.tsx looking()). Undone here, as a focus would, so captures show the loaded app.
+ */
+const LOOK = "document.body.classList.remove('idle'); window.dispatchEvent(new Event('app-focus')); new Promise((r) => setTimeout(r, 400)).then(() => true)";
+
 async function evaluate(port, expression) {
   const c = await cdp(port);
   try {
@@ -189,7 +196,13 @@ async function lock() {
         alive = holder > 0;
       } catch {}
       if (!alive && waited >= 4000) {
-        rmSync(lockDir, { recursive: true, force: true });
+        // Taken over by a rename, which only one waiter can win: two waiters removing it in turn
+        // could both build, and one copy out the other's exe.
+        const aside = `${lockDir}.stale-${process.pid}-${Date.now()}`;
+        try {
+          renameSync(lockDir, aside);
+          rmSync(aside, { recursive: true, force: true });
+        } catch {}
         continue;
       }
       if (waited % 30000 === 0) console.error(`win-rig: waiting for another worker's build (pid ${holder})`);
@@ -281,7 +294,7 @@ async function start() {
   // Watches the foreground while the window is born; ends the rig if it is ever in front or on screen.
   let watchedEarly = null;
   let watchFailed = null;
-  const watch = psAsync("watch", child.pid, 15000, exe)
+  const watch = psAsync("watch", child.pid, 15000, exe, ident)
     .then((w) => (watchedEarly = w))
     .catch((e) => {
       watchFailed = e;
@@ -311,6 +324,7 @@ async function start() {
     stopRun(state);
     die(`the window did not load (log: ${log})`);
   }
+  await evaluate(port, LOOK).catch(() => {});
   // The app's own word that the cloak and the subclass are in place (rig.rs setup).
   const text = readFileSync(log, "utf8");
   const guard = text.match(/rig: main window \S+ cloaked (\w+) subclassed (\w+)/);
@@ -319,7 +333,7 @@ async function start() {
     stopRun(state);
     die(`the window's guards are not in place (${guard ? guard[0] : "no line in the log"})`);
   }
-  const s = ps("state", state.hwnd, state.pid);
+  const s = ps("state", state.hwnd, state.pid, state.ident);
   const fgAfter = ps("fg");
   console.log(
     JSON.stringify(
@@ -344,7 +358,9 @@ async function start() {
 function stopRun(state) {
   const ended = [];
   if (ours(state.pid, state.exe)) {
-    spawnSync("taskkill", ["/PID", String(state.pid), "/T", "/F"], { windowsHide: true });
+    // The verified pid alone, no /T: a tree by parent pid could reach a program whose dead
+    // parent once had this pid. Its WebView2 processes go below, by this run's identifier.
+    spawnSync("taskkill", ["/PID", String(state.pid), "/F"], { windowsHide: true });
     ended.push(state.pid);
   }
   // WebView2 processes of this run left behind (their command line names its data folder).
@@ -420,6 +436,7 @@ switch (cmd) {
     const s = needState();
     if (!a) die("shot <out.png> [client]");
     // The page through DevTools (device pixels), laid over the client area of PrintWindow's frame.
+    await evaluate(s.port, LOOK);
     const page = join(s.runDir, `page-${Date.now()}.png`);
     const c2 = await cdp(s.port);
     try {
@@ -437,7 +454,7 @@ switch (cmd) {
   }
   case "state": {
     const s = needState();
-    console.log(JSON.stringify({ pid: s.pid, port: s.port, ...ps("state", s.hwnd, s.pid) }, null, 1));
+    console.log(JSON.stringify({ pid: s.pid, port: s.port, ...ps("state", s.hwnd, s.pid, s.ident) }, null, 1));
     break;
   }
   case "hit": {
@@ -446,7 +463,7 @@ switch (cmd) {
     if (a === undefined || b === undefined || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) die("hit <x> <y> [css], x and y numbers >= 0");
     if (c === "css") {
       // CSS px of the page: the client area's offset in the window, then the scale.
-      const st = ps("state", s.hwnd, s.pid);
+      const st = ps("state", s.hwnd, s.pid, s.ident);
       x = Math.round(st.client.left - st.rect.left + x * st.scale);
       y = Math.round(st.client.top - st.rect.top + y * st.scale);
     }
@@ -467,7 +484,7 @@ switch (cmd) {
     // The foreground every 100 ms for <ms> (default 60000), with each new one's process chain;
     // ends the rig at once if one of its windows is in front or on screen.
     const s = needState();
-    const w = ps("watch", s.pid, Number(a) || 60000, s.exe);
+    const w = ps("watch", s.pid, Number(a) || 60000, s.exe, s.ident);
     // The watch ended the rig: the rest of the run (WebView2 processes, folders, state) goes too.
     if (w.violations.length) w.stopped = stopRun(s);
     console.log(JSON.stringify(w, null, 1));
