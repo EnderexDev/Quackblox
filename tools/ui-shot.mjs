@@ -23,7 +23,7 @@
 //   --scroll <css>       scrolls it to the top of its scroller
 //   --screen <name>      clicks [data-screen="<name>"] (the icon rail's buttons carry it)
 //   --eval <js>          runs it in the page (awaited); a value it returns is printed
-//   --sleep <ms>
+//   --pause <ms>         waits that long (named so, not --sleep, which a shell guard reads as seconds)
 // Example: node tools/ui-shot.mjs shot busy 980 700 menu.png --click "[data-account] [aria-haspopup=menu]"
 //
 // In the page, window.__fixture holds the commands the app sent (calls), the ones no fixture
@@ -54,7 +54,17 @@ const SIZES = [
 ];
 /** setup.rs opens the installer at this size. */
 const SETUP_SIZE = [560, 440];
-const STEP_FLAGS = new Set(["--click", "--click-text", "--hover", "--type", "--key", "--wait", "--scroll", "--screen", "--eval", "--sleep"]);
+/** The installer's pictures in `all`: file name, scenario, steps (an install that fails or ends shows only after Instalar). */
+const SETUP_SHOTS = [
+  ["setup", "setup", []],
+  ["setup-over", "setup-over", []],
+  ["setup-done", "setup", [["click", ".setup-actions .primary"], ["wait", ".setup-logo.done"]]],
+  ["setup-error", "setup-error", [["click", ".setup-actions .primary"], ["wait", ".setup-line.error"]]],
+  ["setup-update", "setup-update", []],
+  ["setup-installing", "setup-installing", []],
+  ["setup-update-error", "setup-update-error", []],
+];
+const STEP_FLAGS = new Set(["--click", "--click-text", "--hover", "--type", "--key", "--wait", "--scroll", "--screen", "--eval", "--pause"]);
 
 const log = (...a) => console.log("[ui-shot]", ...a);
 const fail = (msg) => {
@@ -87,7 +97,9 @@ let tag = "";
 /** This run's Edge processes: Edge's own children (renderer, GPU, utility) carry this run's profile
  * folder in their command line. Ended by these PIDs only, never by image name: his Edge is live. */
 const left = async () =>
-  (await powershell(`Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${tag}*' } | ForEach-Object { $_.ProcessId }`))
+  !tag.startsWith("qb-ui-shot-edge-")
+    ? []
+    : (await powershell(`Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${tag}*' } | ForEach-Object { $_.ProcessId }`))
     .split(/\s+/)
     .filter(Boolean)
     .map(Number);
@@ -110,6 +122,43 @@ function powershell(script) {
       e ? rej(new Error(err || e.message)) : res(out),
     ),
   );
+}
+
+// ---- the run's safety net -------------------------------------------------------------------
+// A small node of its own, detached (node puts its other children in a job that Windows ends
+// together with it), with no console and no output. While TAG_FILE exists it checks this node every
+// half second; if this node is gone without its cleanup (killed from outside), it ends this run's
+// Edge by the PIDs carrying its profile folder (named in TAG_FILE), removes the temporary folders
+// and exits. The normal cleanup deletes TAG_FILE, and the reaper exits by itself.
+const TAG_FILE = join(tmpdir(), `qb-ui-shot-${process.pid}.tag`);
+function writeTagFile() {
+  writeFileSync(TAG_FILE, [tag, ...started.dirs].join("\n"));
+}
+const REAPER = `
+const { existsSync, readFileSync, rmSync } = require("node:fs");
+const { execFileSync } = require("node:child_process");
+const [parent, tagFile] = process.argv.slice(1);
+const alive = () => { try { process.kill(Number(parent), 0); return true; } catch { return false; } };
+const timer = setInterval(() => {
+  if (!existsSync(tagFile)) return process.exit(0);
+  if (alive()) return;
+  clearInterval(timer);
+  const [tag, ...dirs] = readFileSync(tagFile, "utf8").split("\\n");
+  if (/^qb-ui-shot-edge-/.test(tag)) {
+    const ps = "Get-CimInstance Win32_Process -Filter \\"Name='msedge.exe'\\" | Where-Object { $_.CommandLine -like '*" + tag + "*' } | ForEach-Object { $_.ProcessId }";
+    const pids = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, encoding: "utf8" }).split(/\\s+/).filter(Boolean);
+    for (const pid of pids) try { execFileSync("taskkill", ["/PID", pid, "/T", "/F"], { windowsHide: true, stdio: "ignore" }); } catch {}
+  }
+  setTimeout(() => {
+    for (const d of dirs) if (/qb-ui-shot-/.test(d)) try { rmSync(d, { recursive: true, force: true }); } catch {}
+    rmSync(tagFile, { force: true });
+    process.exit(0);
+  }, 1500);
+}, 500);`;
+function startReaper() {
+  writeTagFile();
+  const child = spawn(process.execPath, ["-e", REAPER, String(process.pid), TAG_FILE], { windowsHide: true, detached: true, stdio: "ignore" });
+  child.unref();
 }
 
 // ---- the foreground window, watched the whole run -----------------------------------------
@@ -159,6 +208,7 @@ async function serveApp() {
   const vite = await import("vite");
   const outDir = mkdtempSync(join(tmpdir(), "qb-ui-shot-dist-"));
   started.dirs.push(outDir);
+  writeTagFile();
   process.env.VITE_FIXTURE = "1";
   const t0 = Date.now();
   await vite.build({ root: ROOT, logLevel: "warn", build: { outDir, emptyOutDir: true } });
@@ -174,6 +224,7 @@ async function startEdge() {
   const profile = mkdtempSync(join(tmpdir(), `qb-ui-shot-edge-`));
   started.dirs.push(profile);
   tag = profile.split(/[\\/]/).pop();
+  writeTagFile();
   const args = [
     "--headless=new",
     `--user-data-dir=${profile}`,
@@ -392,7 +443,7 @@ async function runSteps(cdp, steps) {
         await sleep(150);
         break;
       }
-      case "sleep":
+      case "pause":
         await sleep(Number(value));
         break;
     }
@@ -425,10 +476,10 @@ async function checkCoverage(cdp) {
 }
 
 // ---- closing what this run started ---------------------------------------------------------
-let cleaned = false;
-async function cleanup(cdp) {
-  if (cleaned) return;
-  cleaned = true;
+/** One cleanup per run: a second caller (the deadline, Ctrl+C) waits for the one already going. */
+let cleaning = null;
+const cleanup = (cdp) => (cleaning ??= closeAll(cdp));
+async function closeAll(cdp) {
   if (cdp) {
     await Promise.race([cdp.send("Browser.close").catch(() => {}), sleep(3000)]);
     cdp.close();
@@ -469,6 +520,7 @@ async function cleanup(cdp) {
         await sleep(300);
       }
     }
+  rmSync(TAG_FILE, { force: true });
 }
 
 function foregroundReport() {
@@ -496,6 +548,7 @@ async function main() {
   if (cmd === "all" && pos.length !== 1) fail("usage: all <outdir> [--screens a,b,c]");
   if (!["shot", "eval", "all"].includes(cmd)) fail(`unknown command ${cmd}`);
 
+  startReaper();
   await watchForeground();
   log(`foreground before: hwnd ${fg.first.hwnd}, ${fg.first.name} (${fg.first.pid})`);
   let cdp;
@@ -543,9 +596,10 @@ async function main() {
           }
           await checkUnknown(cdp, scenario);
         }
-      for (const scenario of SETUP) {
+      for (const [file, scenario, setupSteps] of SETUP_SHOTS) {
         await load(cdp, base, scenario, ...SETUP_SIZE);
-        await shot(cdp, join(outDir, `${scenario}-${SETUP_SIZE.join("x")}.png`));
+        await runSteps(cdp, setupSteps);
+        await shot(cdp, join(outDir, `${file}-${SETUP_SIZE.join("x")}.png`));
         await checkUnknown(cdp, scenario);
       }
     }
@@ -564,7 +618,8 @@ async function main() {
 const deadline = setTimeout(() => {
   console.error(`[ui-shot] timed out; closing what it started`);
   cleanup().finally(() => process.exit(3));
-}, Number(process.env.UI_SHOT_TIMEOUT_MS ?? (cmd === "all" ? 600000 : 180000)));
+  // Under the 2 minutes an agent's shell gives a command, so this cleanup runs before an outside kill.
+}, Number(process.env.UI_SHOT_TIMEOUT_MS ?? 110000));
 process.on("SIGINT", () => cleanup().finally(() => process.exit(130)));
 
 main()
