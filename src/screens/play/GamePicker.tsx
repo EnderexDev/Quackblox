@@ -52,6 +52,7 @@ export function GamePicker({
     }
   };
 
+  /** A recent or a favorite: a search still answering after it is dropped (latest). */
   const pickRecent = (g: Game) => {
     latest.current++;
     setLoading(false);
@@ -89,7 +90,7 @@ export function GamePicker({
               <StarIcon size={15} /> {t.favorite}
             </button>
           )}
-          <button className="round-btn" onClick={() => { onPick(null); setTimeout(() => input.current?.focus()); }} title={t.changeGame} aria-label={t.changeGame}>
+          <button className="round-btn" onClick={() => { setNaming(null); setBrowsing(false); onPick(null); setTimeout(() => input.current?.focus()); }} title={t.changeGame} aria-label={t.changeGame}>
             <CloseIcon size={16} />
           </button>
         </div>
@@ -141,7 +142,7 @@ export function GamePicker({
           <div className="recent-row">
             {favorites.map((f) => (
               <div key={f.id} className={`recent ${game && sameGame(game, f.game) ? "on" : ""}`}>
-                <button className="recent-pick" onClick={() => onPick(f.game)} title={`${f.name} · ${f.game.name}`}>
+                <button className="recent-pick" onClick={() => pickRecent(f.game)} title={`${f.name} · ${f.game.name}`}>
                   <StarIcon size={14} />
                   <span>{f.name}</span>
                 </button>
