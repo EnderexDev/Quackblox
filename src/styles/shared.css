@@ -484,7 +484,8 @@ body.idle .setup-progress.endless i {
   gap: 14px;
   width: min(520px, 100%);
   max-height: min(80vh, var(--sheet-room));
-  padding: 18px;
+  /* The same padding on every sheet, so the close sits at the same spot from the corner. */
+  padding: 20px;
   /* A list that scrolls on its own (the palette's, the wall) shrinks; anything else scrolls in
      .sheet-body. */
   overflow: hidden;
@@ -498,6 +499,7 @@ body.idle .setup-progress.endless i {
 
 .sheet-head {
   flex: none;
+  min-height: 30px;
   display: flex;
   align-items: center;
   gap: 10px;

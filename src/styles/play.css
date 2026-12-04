@@ -873,12 +873,7 @@
    A loose rounded panel, the close on its corner button, the choices as a pill row. */
 .sheet.play-sheet {
   gap: 10px;
-  padding: 20px;
   border-radius: 22px;
-}
-
-.play-sheet .sheet-head {
-  min-height: 30px;
 }
 
 .play-sheet .sheet-head h3 {
