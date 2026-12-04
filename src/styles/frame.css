@@ -1,6 +1,8 @@
 /* The frame: the aura behind everything, the top bar, the icon rail, the screen's area and the
-   dock of open Roblox windows. Loose panels 12px apart, their corners and shadow from the kit
-   (kit.css). A screen's own look lives in its stylesheet, never here. */
+   dock of open Roblox windows. The shapes are the kit's (kit.css): the rail is .kit-rail with
+   .kit-rail-item, the rail and the dock are .kit-panel, the palette button .kit-icon-btn. This
+   file holds only what the kit lacks: the grid, the top bar's inside, the multi's pill, the
+   rail's tooltip and the dock's inside. A screen's own look lives in its stylesheet, never here. */
 
 /* ---- The aura: Quackify's idle violet and amber, still behind the glass ----
    It used to drift (an 18 s transform loop). Moving a 90 px blur that size made WebView2's GPU
@@ -47,41 +49,53 @@
   opacity: calc(var(--aura-opacity) * 0.6);
 }
 
-/* ---- The window: the top bar, then the rail beside the screen, then the dock ---- */
+/* ---- The window, like the kit's model (Quackify's shell.css): the top bar across, the rail
+   from under it to the window's bottom, the screen beside it and, while a Roblox is open, the
+   dock under the screen (to the rail's right). Panels the kit's gap apart. ---- */
 .app {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-rows: var(--kit-titlebar-h) minmax(0, 1fr) auto;
   /* minmax(0, 1fr): a screen's wide row (the schedule's) never widens the window past its width. */
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: var(--kit-rail-w) minmax(0, 1fr);
+  grid-template-rows: var(--kit-titlebar-h) minmax(0, 1fr);
+  grid-template-areas:
+    "top top"
+    "rail main";
+  gap: var(--kit-gap);
   height: 100%;
-  padding: 0 12px 12px;
+  padding: 0 var(--kit-gap) var(--kit-gap);
 }
 
-/* A loose panel of the frame (the rail, the dock). With .kit-panel for the corners and shadow. */
-.panel {
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
-  border: 1px solid var(--line);
-  border-radius: var(--kit-r-panel);
+.app.docked {
+  grid-template-rows: var(--kit-titlebar-h) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top top"
+    "rail main"
+    "rail dock";
 }
 
+/* The rail and the screen's box (App.tsx) are cells of .app's grid. */
 .shell {
-  display: flex;
-  gap: 12px;
-  min-height: 0;
+  display: contents;
+}
+
+.topbar {
+  grid-area: top;
 }
 
 /* The screen picked: no panel of its own, its blocks are the panels (shared.css). It scrolls
-   alone; the top bar, the rail and the dock stay. */
+   alone; the top bar, the rail and the dock stay. No blur inside it: a .kit-card would read
+   --kit-blur, and a backdrop-filter traps a sheet (position: fixed) opened from inside the block
+   to the block's box (shared.css). */
 .screen {
-  flex: 1;
+  --kit-blur: none;
+  grid-area: main;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--kit-gap);
   overflow-x: hidden;
   overflow-y: auto;
   border-radius: var(--kit-r-panel);
@@ -217,53 +231,19 @@
   flex: none;
 }
 
-/* ---- The icon rail ---- */
+/* ---- The icon rail (.kit-rail): above the screen, so its tooltips are not under it ---- */
 .rail {
+  grid-area: rail;
   position: relative;
   z-index: 2;
-  flex: none;
-  width: 60px;
-  padding: 10px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
 }
 
-.rail-grow {
-  flex: 1;
-}
-
-.rail-btn {
+/* The screen's name beside the button, on hover and on keyboard focus (the kit has no tooltip
+   piece; a title would not show on focus). */
+.rail .kit-rail-item {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  color: var(--muted);
-  transition:
-    color var(--t-fast),
-    background var(--t-fast);
 }
 
-.rail-btn:hover {
-  color: var(--text);
-  background: var(--surface-2);
-}
-
-.rail-btn.on {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent);
-}
-
-.rail-btn:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-}
-
-/* The screen's name beside the button, on hover and on keyboard focus. */
 .rail-tip {
   position: absolute;
   left: calc(100% + 14px);
@@ -285,20 +265,20 @@
     transform var(--t-fast) var(--ease-out);
 }
 
-.rail-btn:hover .rail-tip,
-.rail-btn:focus-visible .rail-tip {
+.kit-rail-item:hover .rail-tip,
+.kit-rail-item:focus-visible .rail-tip {
   opacity: 1;
   transform: translate(0, -50%);
 }
 
-/* ---- The dock: the open Roblox windows, while there is one ---- */
+/* ---- The dock (.kit-panel): the open Roblox windows, while there is one ---- */
 .dock {
+  grid-area: dock;
   container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 10px;
   height: 56px;
-  margin-top: 12px;
   padding: 0 10px 0 16px;
   min-width: 0;
   animation: rise var(--t-mid) var(--ease-out);

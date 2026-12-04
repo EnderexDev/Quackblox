@@ -1,3 +1,58 @@
+// MAP OF THE APP, for whoever changes a screen or the frame (kept in sync with the files).
+//
+// Screens (the icon rail's five; only the open one is mounted, so switching drops a screen's
+// unsaved local text and runs its mount-time calls again). Each owns its component folder, one
+// stylesheet and one i18n area:
+//   play      src/screens/Play.tsx + src/screens/play/ (GamePicker, ServerBrowser, AccountCard)
+//             src/styles/play.css, src/i18n/play.ts
+//   groups    src/screens/Groups.tsx + src/screens/groups/Organize.tsx
+//             src/styles/groups.css, src/i18n/groups.ts
+//   watch     src/screens/Watch.tsx + src/screens/watch/ (VigiaBlock, HistoryBlock, ErrorLookup)
+//             src/styles/watch.css, src/i18n/watch.ts
+//   hours     src/screens/Hours.tsx + src/screens/hours/ (StatsBlock, HoursChart)
+//             src/styles/hours.css, src/i18n/hours.ts
+//   settings  src/screens/Settings.tsx + src/screens/settings/ (ExtrasBlock, TransferBlock,
+//             UpdateLink, LanguageSwitch), src/styles/settings.css, src/i18n/settings.ts
+// A screen's root is <main class="screen screen-<id>" data-view="<id>"> (below). A new rule for
+// one screen goes under .screen-<id>; the rules already in the screen stylesheets were moved there
+// as they were and are not scoped yet, so check a class is not used by another screen before
+// restyling it.
+//
+// The frame (top bar, icon rail, dock, the grid): src/components/TopBar.tsx, Rail.tsx, Dock.tsx,
+// MultiPill.tsx, src/styles/frame.css, src/i18n/frame.ts (the screens' names too). Not a screen
+// worker's to edit.
+//
+// The kit (src/styles/kit.css): Quackify's shared pieces, copied byte for byte; never edited here
+// (a defect goes back to Quackify). index.css imports it before everything, so any screen uses its
+// classes with no import: .kit-card (one block of a page), .kit-title with <span class="kit-dim">,
+// .kit-stat (-label, -value), .kit-corner-btn (inside a .kit-card, only with a real action),
+// .kit-seg / .kit-seg-btn (only where the app already switches between views or filters),
+// .kit-pill, .kit-icon-btn. The frame already uses .kit-rail, .kit-rail-item, .kit-rail-fill,
+// .kit-panel and .kit-icon-btn. Two traps inside a screen:
+//   - No blur: frame.css sets --kit-blur: none on .screen, because a backdrop-filter (like a
+//     transform or a filter) traps a sheet (position: fixed) opened from inside that block.
+//   - A <section> inside .screen gets shared.css's block look (.screen section), which outweighs
+//     .kit-card's padding and radius; put .kit-card on a <div>, or restyle under .screen-<id>.
+// Colours and the two kit tokens (--kit-panel-bg, --kit-blur: the one line that turns the blur
+// off on every panel) live in src/styles/tokens.css.
+//
+// Shared by every screen, and edited only by the frame's owner (a screen restyles them under its
+// own root class instead): src/components/ (AccountSheet, FriendsSheet, Screens wall, Palette,
+// Toggle, icons, Logo), src/styles/shared.css (blocks, buttons, toggles, toasts, sheets),
+// src/i18n/shared.ts, src/lib/ (games, text, settings, hours: playedToday and secsOnDay), this
+// file and src/state.ts. The installer is apart: src/components/Setup.tsx, setup.css, i18n/setup.ts.
+//
+// State: useAppState() below holds the data, the effects and the actions, and hands the whole
+// object down through AppContext. A screen or a frame piece reads it with useApp() from
+// src/state.ts (AppState is its type), and texts with useT() from src/i18n (t() outside React; a
+// key defined in two areas logs a console error at start).
+//
+// Seeing a screen (headless Edge with invented data from src/fixtures/, nothing of the real app
+// started): node tools/ui-shot.mjs shot busy 980 700 out.png --screen watch
+// Every screen, scenario (empty, busy, trouble) and size (980x700, 720x520, 1280x800):
+// node tools/ui-shot.mjs all <dir> [--screens play,hours]; it fails when anything is wider than the
+// window. The real window, inert and off screen: tools/win-rig.mjs (usage at its top).
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, on, type Account, type Clients, type Game, type Group, type Lists, type Plan, type Presence, type Profile, type Settings, type Stats, type Summary, type User } from "./api";
 import { notify, toast, Toasts } from "./toast";
