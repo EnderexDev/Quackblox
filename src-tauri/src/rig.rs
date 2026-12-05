@@ -11,8 +11,9 @@
 //   check, no temp clean-up, no tray icon, no autostart read or write;
 // - the commands that would touch a Roblox window, open a window or dialog, read the Roblox
 //   app's login or write outside the rig's folder answer an error (or an empty value) instead;
-// - the main window is created off screen and shown without activation, cloaked in DWM (composed,
-//   so PrintWindow and the page work, but never drawn on a monitor nor given the mouse), and a
+// - the main window is created hidden and shown without activation only once it is off screen and
+//   cloaked in DWM (composed, so PrintWindow and the page work, but never drawn on a monitor nor
+//   given the mouse), and a
 //   subclass keeps it off screen: a move that would touch a monitor lands at one spot off screen
 //   nearest the primary monitor (so its scale is kept), nothing activates it or changes its
 //   z-order, a window that still reaches a monitor (a maximize does) is sent back at once, and it
@@ -24,6 +25,14 @@
 //
 // A rig build (identifier "dev.enderex.quackblox.rig", set by tools/win-rig.mjs) refuses to start
 // without the variable, and any other build refuses to start with it.
+//
+// The desktop mode (QUACKBLOX_RIG_DESKTOP=<name>, `win-rig.mjs start --desktop`): the process runs
+// on a separate Windows desktop the rig created, which is never the input desktop, so nothing on
+// it is ever drawn on the owner's monitors or takes his focus. There the window is a normal one
+// (not cloaked, not kept off screen, placed at 80,80 of that desktop), so a maximize, a restore and
+// a minimize really happen. It refuses to start unless the thread's desktop is that name and not
+// Default or Winlogon. The services stay off as in the cloaked mode, and a drag or resize by the
+// frame is still refused (Windows' move loop follows a mouse that desktop never has).
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicI32, Ordering};
 
@@ -94,6 +103,54 @@ pub fn on() -> bool {
     run_id().is_some()
 }
 
+pub const DESK_VAR: &str = "QUACKBLOX_RIG_DESKTOP";
+
+/// The separate desktop's name when this run uses the desktop mode.
+fn desk_name() -> Option<String> {
+    let name = std::env::var(DESK_VAR).ok()?;
+    let clean: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(60).collect();
+    (!clean.is_empty()).then_some(clean)
+}
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn GetThreadDesktop(thread: u32) -> isize;
+    fn GetUserObjectInformationW(obj: isize, index: i32, info: *mut u16, len: u32, needed: *mut u32) -> i32;
+}
+
+/// The name of the desktop this thread runs on (UOI_NAME), as Windows has it.
+fn thread_desktop() -> Option<String> {
+    let desk = unsafe { GetThreadDesktop(windows::Win32::System::Threading::GetCurrentThreadId()) };
+    if desk == 0 {
+        return None;
+    }
+    let mut buf = [0u16; 256];
+    let mut need = 0u32;
+    let ok = unsafe { GetUserObjectInformationW(desk, 2, buf.as_mut_ptr(), (buf.len() * 2) as u32, &mut need) };
+    if ok == 0 {
+        return None;
+    }
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..n]))
+}
+
+/// The desktop mode, checked: Some(name) only when the process really runs on that desktop and
+/// it is not the owner's (Default) nor the logon one.
+fn desk_checked() -> Result<Option<String>, String> {
+    let Some(want) = desk_name() else { return Ok(None) };
+    let have = thread_desktop().unwrap_or_default();
+    if have != want || have.eq_ignore_ascii_case("Default") || have.eq_ignore_ascii_case("Winlogon") {
+        return Err(format!("{DESK_VAR}={want} but this thread runs on desktop '{have}'"));
+    }
+    Ok(Some(want))
+}
+
+static DESK: OnceLock<Option<String>> = OnceLock::new();
+
+fn desk() -> Option<&'static str> {
+    DESK.get().and_then(|d| d.as_deref())
+}
+
 /// First thing `run` does. False: this start must end now (a rig build without the variable, or
 /// the variable on a build of the real app, whose identifier and data are the owner's).
 pub fn prepare(context: &mut tauri::Context<tauri::Wry>) -> bool {
@@ -102,14 +159,30 @@ pub fn prepare(context: &mut tauri::Context<tauri::Wry>) -> bool {
     match (rig_build, run_id()) {
         (false, None) if !set => true,
         (true, Some(id)) => {
+            // Before any window exists: a desktop mode that is not on its own desktop never starts.
+            let desk = match desk_checked() {
+                Ok(d) => d,
+                Err(e) => {
+                    eprintln!("rig: {e}; not starting");
+                    return false;
+                }
+            };
+            let separate = desk.is_some();
+            let _ = DESK.set(desk);
             let config = context.config_mut();
             config.identifier = format!("{PREFIX}.{id}");
             for w in config.app.windows.iter_mut() {
-                w.visible = true;
+                // The cloaked mode's window is born hidden and shown by `setup` once it is cloaked
+                // and off screen. Measured 05/12/26: born visible, it sat at Windows' default spot
+                // (64,64 and 288,288 in two starts; the x and y below were not applied yet),
+                // uncloaked, for about 1.45 s before setup ran, and the start watch caught it once
+                // on the owner's screen. The desktop mode's window is on a desktop no one sees.
+                w.visible = separate;
                 w.focus = false;
                 w.skip_taskbar = true;
-                w.x = Some(OFF_LOGICAL);
-                w.y = Some(OFF_LOGICAL);
+                let at = if separate { 80.0 } else { OFF_LOGICAL };
+                w.x = Some(at);
+                w.y = Some(at);
             }
             true
         }
@@ -142,6 +215,9 @@ pub fn intercept(command: &str) -> Option<Result<serde_json::Value, String>> {
 
 /// The rig's `desktop::setup`: no tray, the main window cloaked, off screen and inactive.
 pub fn setup(app: &App) -> tauri::Result<()> {
+    if let Some(name) = desk() {
+        return setup_desktop(app, name);
+    }
     if let Some(w) = app.get_webview_window("main") {
         let hwnd = HWND(w.hwnd()?.0);
         // Cloaked first: DWM still composes the window (PrintWindow and the page work) but never
@@ -159,6 +235,18 @@ pub fn setup(app: &App) -> tauri::Result<()> {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE.0 as isize);
             let _ = SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
+        // Shown only now, cloaked, off screen and unable to activate (prepare kept it hidden), and
+        // its WebView2 told it is visible so the page paints.
+        let webview: &tauri::Webview = w.as_ref();
+        let _ = webview.show();
+        unsafe {
+            let _ = windows::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE);
+        }
+        // tao's own visible flag too: it re-applies its flags on every maximize and restore, and
+        // with the flag still false (prepare's hidden start) it hid the window after each one
+        // (measured 05/12/26: maximize left it maximized but not visible). Already shown above
+        // without activation; the subclass adds SWP_NOACTIVATE to tao's ShowWindow.
+        let _ = w.show();
         // Far from every monitor, WebView2 takes the scale of the nearest one, which can differ
         // from the window's own (on a PC with a 150% monitor left of a 125% primary, the page laid
         // out at 817 css px in a 980 px window). Pinned to the window's scale instead.
@@ -201,6 +289,40 @@ pub fn setup(app: &App) -> tauri::Result<()> {
         eprintln!("rig: main window {:?} cloaked {} subclassed {subclassed} at {x},{y}, scale {scale}", hwnd.0, cloaked.is_ok());
     }
     Ok(())
+}
+
+/// The desktop mode's setup: a normal window on the separate desktop, only the drag and resize
+/// by the frame refused, and the right-click menu and link status bar off as in the cloaked mode.
+fn setup_desktop(app: &App, name: &str) -> tauri::Result<()> {
+    if let Some(w) = app.get_webview_window("main") {
+        let hwnd = HWND(w.hwnd()?.0);
+        let subclassed = unsafe { SetWindowSubclass(hwnd, Some(no_drag), 0x51_6b_72_6a, 0) }.as_bool();
+        w.with_webview(|wv| unsafe {
+            if let Ok(settings) = wv.controller().CoreWebView2().and_then(|c| c.Settings()) {
+                let _ = settings.SetAreDefaultContextMenusEnabled(false);
+                let _ = settings.SetIsStatusBarEnabled(false);
+            }
+        })?;
+        let on = thread_desktop().unwrap_or_default();
+        // tools/win-rig.mjs reads this line and refuses to go on without it.
+        eprintln!("rig: main window {:?} on desktop {on} (asked {name}) subclassed {subclassed}", hwnd.0);
+    }
+    Ok(())
+}
+
+unsafe extern "system" fn no_drag(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, _data: usize) -> LRESULT {
+    match msg {
+        WM_NCLBUTTONDOWN if wparam.0 as u32 == HTCAPTION || (HTLEFT..=HTBOTTOMRIGHT).contains(&(wparam.0 as u32)) => {
+            eprintln!("rig: drag or resize by the frame (hit {}) refused", wparam.0);
+            return LRESULT(0);
+        }
+        WM_SYSCOMMAND if matches!(wparam.0 & 0xFFF0, 0xF000 | 0xF010) => {
+            eprintln!("rig: system move or size ({:#x}) refused", wparam.0);
+            return LRESULT(0);
+        }
+        _ => {}
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
 
 static MAIN: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);

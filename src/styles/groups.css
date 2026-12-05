@@ -283,12 +283,6 @@
   flex: 1;
 }
 
-/* A day that runs: the text colour, never the accent (the accent is for what is live). */
-.screen-groups .slot-days .day.on {
-  color: var(--text);
-  background: var(--surface-3);
-}
-
 /* ---- The sheets (portalled to body): a loose rounded panel ---- */
 .org-sheet {
   gap: 12px;

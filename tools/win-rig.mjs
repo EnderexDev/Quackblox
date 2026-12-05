@@ -13,7 +13,10 @@
 // shows is cloaked and sent off screen too. Coordinates of hit and size are physical pixels of the
 // window at the primary monitor's scale (state prints it).
 //
-//   node tools/win-rig.mjs start              builds this worktree once (shared target dir), launches, prints pid, hwnd, port
+//   node tools/win-rig.mjs start [--desktop] [--dev]   builds this worktree once (shared target dir), launches, prints pid, hwnd, port
+//                                             --desktop: on a separate Windows desktop instead of cloaked (below)
+//                                             --dev: built with src-tauri/tauri.dev.conf.json and a development-mode
+//                                             page (import.meta.env.DEV true: the green accent, "Quackblox Dev")
 //   node tools/win-rig.mjs eval "<js>"        evaluates in the page through DevTools (promises awaited), prints the value
 //   node tools/win-rig.mjs click "<selector>" a real mouse press and release at the element's center (CDP, no OS mouse);
 //                                             refuses <select> and date, time, color, file and list inputs (native popups)
@@ -25,6 +28,16 @@
 //                                             tray; the window is then hidden for good: stop and start again)
 //   node tools/win-rig.mjs watch [ms]         the foreground every 100 ms (default 60 s); ends the rig if it is ever in front
 //   node tools/win-rig.mjs stop               ends only the processes this run started, deletes its data folders
+//
+// The desktop mode (--desktop): a keeper (win-rig.ps1 keep) creates a Windows desktop of its own,
+// "QuackbloxRig-<run id>", and starts the exe there (STARTUPINFO.lpDesktop). That desktop is never
+// the input desktop (SwitchDesktop is never called), so a window on it is never drawn on a monitor
+// nor given the focus or the mouse: a real maximize, restore and minimize can run there. The exe
+// checks it runs on that desktop before it makes a window (rig.rs), and the start watch still
+// looks at the owner's desktop the whole time. Every call that reads or drives the window runs on
+// a thread attached to that desktop. stop ends the exe and its WebView2 processes, then waits for
+// the keeper to close the desktop handle and exit. PrintWindow there gives a black frame (Quackify
+// measured it 04/12/26); shot lays the page's DevTools capture over the client area as usual.
 //
 // Each worktree has its own run (state in <root>/state). Root: QUACKBLOX_RIG_ROOT or
 // D:/dev-cache/quackblox-rig, holding the shared cargo target dir, one folder per run (the exe
@@ -50,6 +63,8 @@ const lockDir = join(root, "build.lock");
 const ps1 = join(repo, "tools", "win-rig.ps1");
 const IDENT = "dev.enderex.quackblox.rig";
 
+/** RIG_DESKTOP for the PowerShell half when the run uses the desktop mode (set from the state). */
+let deskEnv = {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const die = (msg) => {
   console.error(`win-rig: ${msg}`);
@@ -57,14 +72,18 @@ const die = (msg) => {
 };
 
 function ps(...args) {
-  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ps1, ...args.map(String)], { encoding: "utf8", windowsHide: true });
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ps1, ...args.map(String)], {
+    encoding: "utf8",
+    windowsHide: true,
+    env: { ...process.env, ...deskEnv },
+  });
   if (r.status !== 0) throw new Error(`win-rig.ps1 ${args[0]}: ${(r.stderr || r.stdout).trim()}`);
   return JSON.parse(r.stdout.trim().split("\n").pop());
 }
 
 function psAsync(...args) {
   return new Promise((ok, fail) => {
-    const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ps1, ...args.map(String)], { windowsHide: true });
+    const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ps1, ...args.map(String)], { windowsHide: true, env: { ...process.env, ...deskEnv } });
     let out = "";
     let err = "";
     p.stdout.on("data", (d) => (out += d));
@@ -80,11 +99,12 @@ const readState = () => (existsSync(statePath) ? JSON.parse(readFileSync(statePa
  * reboot, the watch ending it) has its state and folders cleared instead, so no command ever
  * reaches a process or window that took its pid or handle over.
  */
-function needState() {
+async function needState() {
   const s = readState() ?? die("no rig running for this worktree (node tools/win-rig.mjs start)");
+  if (s.desktop) deskEnv = { RIG_DESKTOP: s.desktop };
   const c = ps("check", s.pid, s.exe, s.hwnd || 0);
   if (!c.alive) {
-    stopRun(s);
+    await stopRun(s);
     die(`the rig of this worktree (pid ${s.pid}) is not running any more; its state and folders were cleared`);
   }
   if (!c.hwndOk) die(`the saved window ${s.hwnd} is not the rig's any more; stop and start again`);
@@ -212,21 +232,27 @@ async function lock() {
   }
 }
 
-async function build(runDir) {
-  const jobs = Math.max(1, Math.floor(availableParallelism() / 2));
+async function build(runDir, dev) {
+  // QUACKBLOX_RIG_JOBS overrides half the cores (a quarter when the PC is short of memory).
+  const jobs = Number(process.env.QUACKBLOX_RIG_JOBS) || Math.max(1, Math.floor(availableParallelism() / 2));
   const conf = join(runDir, "rig.conf.json");
-  writeFileSync(conf, JSON.stringify({ identifier: IDENT, productName: "Quackblox Rig" }));
+  // The Dev flavour: the page built in development mode (import.meta.env.DEV, as tauri dev serves
+  // it), without tsc; NODE_ENV below makes Vite keep DEV true (measured 05/12/26: --mode alone
+  // leaves it false).
+  const devBuild = dev ? { build: { beforeBuildCommand: "npx vite build --mode development" } } : {};
+  writeFileSync(conf, JSON.stringify({ identifier: IDENT, productName: dev ? "Quackblox Dev Rig" : "Quackblox Rig", ...devBuild }));
+  const configs = dev ? ["--config", join(repo, "src-tauri", "tauri.dev.conf.json"), "--config", conf] : ["--config", conf];
   await lock();
   try {
     console.error(`win-rig: building ${repo} into ${target} (--jobs ${jobs})`);
     const t0 = Date.now();
     const cli = join(repo, "node_modules", "@tauri-apps", "cli", "tauri.js");
     if (!existsSync(cli)) throw new Error("node_modules missing in this worktree: run npm ci first");
-    const r = spawnSync(process.execPath, [cli, "build", "--debug", "--no-bundle", "--config", conf], {
+    const r = spawnSync(process.execPath, [cli, "build", "--debug", "--no-bundle", ...configs], {
       cwd: repo,
       // The build talks on stderr: stdout carries only the JSON answer.
       stdio: ["ignore", process.stderr, process.stderr],
-      env: { ...process.env, CARGO_TARGET_DIR: target, CARGO_BUILD_JOBS: String(jobs), QUACKBLOX_RIG: "" },
+      env: { ...process.env, CARGO_TARGET_DIR: target, CARGO_BUILD_JOBS: String(jobs), QUACKBLOX_RIG: "", ...(dev ? { NODE_ENV: "development" } : {}) },
       windowsHide: true,
     });
     if (r.status !== 0) throw new Error(`build failed (exit ${r.status})`);
@@ -241,11 +267,14 @@ async function build(runDir) {
 
 // ---- commands ---------------------------------------------------------------------------------
 
-async function start() {
+async function start(flags) {
+  const desktopMode = flags.includes("--desktop");
+  const dev = flags.includes("--dev");
   const old = readState();
+  if (old?.desktop) deskEnv = { RIG_DESKTOP: old.desktop };
   if (old && ours(old.pid, old.exe)) die(`a rig already runs for this worktree (pid ${old.pid}); stop it first`);
   // A run that died without stop: its folders go now, before its state is overwritten.
-  if (old) stopRun(old);
+  if (old) await stopRun(old);
   const id = "r" + Date.now().toString(36) + randomBytes(3).toString("hex");
   const ident = `${IDENT}.${id}`;
   const runDir = join(root, "runs", id);
@@ -253,32 +282,75 @@ async function start() {
   mkdirSync(dirname(statePath), { recursive: true });
   let exe;
   try {
-    exe = await build(runDir);
+    exe = await build(runDir, dev);
   } catch (e) {
     rmSync(runDir, { recursive: true, force: true });
     die(e.message);
   }
   const port = await freePort();
   const fgBefore = ps("fg");
+  const robloxBefore = ps("roblox").pids;
   const log = join(runDir, "app.log");
-  const out = openSync(log, "a");
-  // Detached: a debug build is a console program, and DETACHED_PROCESS gives it no console window.
-  // Not windowsHide: its first ShowWindow would turn into SW_HIDE.
-  const child = spawn(exe, [], {
-    cwd: runDir,
-    detached: true,
-    stdio: ["ignore", out, out],
-    env: {
-      ...process.env,
-      QUACKBLOX_RIG: id,
-      // Occlusion off: a window far from every monitor still paints.
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows`,
-    },
-  });
-  child.unref();
+  const appEnv = {
+    ...process.env,
+    QUACKBLOX_RIG: id,
+    // Occlusion off: a window far from every monitor (or on a desktop nobody looks at) still paints.
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows`,
+  };
+  let child;
+  let desk = null;
+  if (desktopMode) {
+    // The keeper creates the desktop and starts the exe there; it stays until the run is gone.
+    desk = { name: `QuackbloxRig-${id}`, info: join(runDir, "keeper.json") };
+    const keeperExe = join(runDir, "rig-keeper.exe");
+    try {
+      ps("mkkeeper", keeperExe);
+    } catch (e) {
+      rmSync(runDir, { recursive: true, force: true });
+      die(`the desktop keeper did not compile: ${e.message}`);
+    }
+    // A Windows-subsystem program: no console, so detached is safe and nothing ends it with the
+    // shell command that started it.
+    const keeper = spawn(keeperExe, [desk.name, exe, log, desk.info, ident], {
+      cwd: runDir,
+      detached: true,
+      stdio: "ignore",
+      env: { ...appEnv, QUACKBLOX_RIG_DESKTOP: desk.name },
+    });
+    keeper.unref();
+    desk.keeper = keeper.pid;
+    let info = null;
+    for (let i = 0; i < 120 && !info; i++) {
+      await sleep(250);
+      try {
+        info = JSON.parse(readFileSync(desk.info, "utf8"));
+      } catch {}
+    }
+    if (!info?.pid) {
+      // Nothing was started (a failed CreateDesktop starts no exe); the keeper is ours by pid.
+      try {
+        process.kill(keeper.pid);
+      } catch {}
+      rmSync(runDir, { recursive: true, force: true });
+      die(`the desktop keeper did not start the app: ${info?.error ?? "no answer in 30 s"}`);
+    }
+    child = { pid: info.pid, exitCode: null };
+    deskEnv = { RIG_DESKTOP: desk.name };
+  } else {
+    const out = openSync(log, "a");
+    // Detached: a debug build is a console program, and DETACHED_PROCESS gives it no console window.
+    // Not windowsHide: its first ShowWindow would turn into SW_HIDE.
+    child = spawn(exe, [], { cwd: runDir, detached: true, stdio: ["ignore", out, out], env: appEnv });
+    child.unref();
+  }
   const state = {
     id,
     pid: child.pid,
+    desktop: desk?.name ?? null,
+    keeperPid: desk?.keeper ?? null,
+    keeperInfo: desk?.info ?? null,
+    dev,
+    robloxBefore,
     exe,
     port,
     hwnd: 0,
@@ -304,7 +376,7 @@ async function start() {
   for (let i = 0; i < 120 && !ready; i++) {
     await sleep(500);
     if (watchedEarly?.violations.length || watchFailed) break;
-    if (child.exitCode !== null) break;
+    if (desktopMode ? !ours(child.pid, exe) : child.exitCode !== null) break;
     try {
       if (!state.hwnd) state.hwnd = ps("find", child.pid).hwnd;
       ready = state.hwnd && (await evaluate(port, "document.readyState === 'complete' && !!document.querySelector('#root')?.children.length"));
@@ -313,25 +385,34 @@ async function start() {
   writeFileSync(statePath, JSON.stringify(state, null, 1));
   const watched = await watch;
   if (!watched) {
-    stopRun(state);
+    await stopRun(state);
     die(`stopped: the foreground watch failed (${watchFailed?.message ?? "no answer"})`);
   }
   if (watched.violations.length) {
-    stopRun(state);
+    await stopRun(state);
     die(`stopped: ${watched.violations.join("; ")}`);
   }
   if (!ready) {
-    stopRun(state);
+    await stopRun(state);
     die(`the window did not load (log: ${log})`);
   }
   await evaluate(port, LOOK).catch(() => {});
-  // The app's own word that the cloak and the subclass are in place (rig.rs setup).
+  // The app's own word that the cloak and the subclass are in place (rig.rs setup), or in the
+  // desktop mode that it runs on its own desktop with the drag refusal in place.
   const text = readFileSync(log, "utf8");
-  const guard = text.match(/rig: main window \S+ cloaked (\w+) subclassed (\w+)/);
-  const hooked = /rig: other windows hooked true/.test(text);
-  if (!guard || guard[1] !== "true" || guard[2] !== "true" || !hooked) {
-    stopRun(state);
-    die(`the window's guards are not in place (${guard ? guard[0] : "no line in the log"})`);
+  if (desktopMode) {
+    const d = text.match(/rig: main window \S+ on desktop (\S+) \(asked (\S+)\) subclassed (\w+)/);
+    if (!d || d[1] !== state.desktop || d[2] !== state.desktop || d[3] !== "true") {
+      await stopRun(state);
+      die(`the window is not on its own desktop (${d ? d[0] : "no line in the log"})`);
+    }
+  } else {
+    const guard = text.match(/rig: main window \S+ cloaked (\w+) subclassed (\w+)/);
+    const hooked = /rig: other windows hooked true/.test(text);
+    if (!guard || guard[1] !== "true" || guard[2] !== "true" || !hooked) {
+      await stopRun(state);
+      die(`the window's guards are not in place (${guard ? guard[0] : "no line in the log"})`);
+    }
   }
   const s = ps("state", state.hwnd, state.pid, state.ident);
   const fgAfter = ps("fg");
@@ -342,6 +423,10 @@ async function start() {
         hwnd: state.hwnd,
         port,
         id,
+        desktop: state.desktop,
+        dev,
+        title: s.title,
+        roblox: { before: robloxBefore, now: ps("roblox").pids },
         scale: s.scale,
         rect: s.rect,
         onScreen: s.onScreen,
@@ -355,7 +440,8 @@ async function start() {
   );
 }
 
-function stopRun(state) {
+async function stopRun(state) {
+  if (state.desktop) deskEnv = { RIG_DESKTOP: state.desktop };
   const ended = [];
   if (ours(state.pid, state.exe)) {
     // The verified pid alone, no /T: a tree by parent pid could reach a program whose dead
@@ -375,6 +461,24 @@ function stopRun(state) {
     }
     spawnSync("powershell.exe", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 500"], { windowsHide: true });
   }
+  // The desktop mode: the keeper closes the desktop once the run's processes are gone, then exits.
+  let keeper = null;
+  if (state.keeperPid) {
+    const alive = (p) => {
+      try {
+        process.kill(p, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    for (let i = 0; i < 40 && alive(state.keeperPid); i++) await sleep(500);
+    let info = null;
+    try {
+      info = JSON.parse(readFileSync(state.keeperInfo, "utf8"));
+    } catch {}
+    keeper = { pid: state.keeperPid, exited: !alive(state.keeperPid), desktopClosed: info?.closed ?? null, desktop: state.desktop };
+  }
   const removed = [];
   // Exactly the folders this run recorded, never a pattern.
   for (const dir of [state.appData, state.localAppData, state.runDir]) {
@@ -389,22 +493,30 @@ function stopRun(state) {
     removed.push({ dir, gone: !existsSync(dir) });
   }
   rmSync(statePath, { force: true });
-  return { ended: [...new Set(ended)], left: runProcesses(state.ident), removed };
+  const roblox = ps("roblox").pids;
+  return {
+    ended: [...new Set(ended)],
+    left: runProcesses(state.ident),
+    keeper,
+    roblox: state.robloxBefore ? { before: state.robloxBefore, now: roblox, same: JSON.stringify(state.robloxBefore) === JSON.stringify(roblox) } : undefined,
+    foreground: ps("fg"),
+    removed,
+  };
 }
 
 const [cmd, a, b, c] = process.argv.slice(2);
 switch (cmd) {
   case "start":
-    await start();
+    await start(process.argv.slice(3));
     break;
   case "eval": {
-    const s = needState();
+    const s = await needState();
     const v = await evaluate(s.port, a);
     console.log(typeof v === "string" ? v : JSON.stringify(v, null, 1));
     break;
   }
   case "click": {
-    const s = needState();
+    const s = await needState();
     const c2 = await cdp(s.port);
     try {
       const r = await c2.send("Runtime.evaluate", {
@@ -433,7 +545,7 @@ switch (cmd) {
     break;
   }
   case "shot": {
-    const s = needState();
+    const s = await needState();
     if (!a) die("shot <out.png> [client]");
     // The page through DevTools (device pixels), laid over the client area of PrintWindow's frame.
     await evaluate(s.port, LOOK);
@@ -453,12 +565,12 @@ switch (cmd) {
     break;
   }
   case "state": {
-    const s = needState();
+    const s = await needState();
     console.log(JSON.stringify({ pid: s.pid, port: s.port, ...ps("state", s.hwnd, s.pid, s.ident) }, null, 1));
     break;
   }
   case "hit": {
-    const s = needState();
+    const s = await needState();
     let [x, y] = [Number(a), Number(b)];
     if (a === undefined || b === undefined || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) die("hit <x> <y> [css], x and y numbers >= 0");
     if (c === "css") {
@@ -471,29 +583,29 @@ switch (cmd) {
     break;
   }
   case "size": {
-    const s = needState();
+    const s = await needState();
     console.log(JSON.stringify(ps("size", s.hwnd, a, b)));
     break;
   }
   case "sys": {
-    const s = needState();
+    const s = await needState();
     console.log(JSON.stringify(ps("sys", s.hwnd, a)));
     break;
   }
   case "watch": {
     // The foreground every 100 ms for <ms> (default 60000), with each new one's process chain;
     // ends the rig at once if one of its windows is in front or on screen.
-    const s = needState();
+    const s = await needState();
     const w = ps("watch", s.pid, Number(a) || 60000, s.exe, s.ident);
     // The watch ended the rig: the rest of the run (WebView2 processes, folders, state) goes too.
-    if (w.violations.length) w.stopped = stopRun(s);
+    if (w.violations.length) w.stopped = await stopRun(s);
     console.log(JSON.stringify(w, null, 1));
     break;
   }
   case "stop": {
     // Not needState: a dead run is cleared here too, and stopRun checks the pid before ending it.
     const s = readState() ?? die("no rig running for this worktree");
-    console.log(JSON.stringify(stopRun(s), null, 1));
+    console.log(JSON.stringify(await stopRun(s), null, 1));
     break;
   }
   default:
