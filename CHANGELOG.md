@@ -7,6 +7,9 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+### Added
+- A Quackblox Dev can now be built and installed beside Quackblox (npm run app:dev-install). It leaves the multi to the official Quackblox, never takes its lock, port or startup entry, and never updates itself.
+
 ## [1.0.0] - 2026-12-05
 
 ### Added
