@@ -617,9 +617,11 @@ body.idle .setup-progress.endless i {
   background: transparent;
 }
 
+/* A day or an interval picked: white, as the kit's picked pill (.kit-pill.on); the accent is for
+   what is live or the main action. The account sheet's restart and the Groups screen's days. */
 .slot-days .day.on {
-  color: var(--on-accent);
-  background: var(--accent);
+  color: var(--bg);
+  background: var(--text);
 }
 
 .sheet-foot {

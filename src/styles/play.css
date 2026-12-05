@@ -864,7 +864,8 @@
   cursor: grabbing;
   z-index: 2;
   transform: scale(1.03);
-  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  /* The card picked up: white, as a selection (the accent is for what is live). */
+  border-color: color-mix(in srgb, var(--text) 55%, transparent);
   box-shadow: var(--shadow-popup);
   animation: none;
 }

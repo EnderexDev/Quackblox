@@ -9,7 +9,7 @@ import { useT } from "../../i18n";
 import type { Person } from "../../state";
 import { toast } from "../../toast";
 import { ScreenTitle } from "../../components/ScreenTitle";
-import { useWindowModal } from "../../components/WindowControls";
+import { onPressAnywhere, useWindowModal } from "../../components/WindowControls";
 
 const newId = () => crypto.randomUUID();
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -385,16 +385,15 @@ function OrgCard(p: {
   const t = useT();
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  // The press is heard in the capture phase: the top bar is a Tauri drag region, and Tauri's drag
-  // script (on document, bubble phase) stops a press there before it bubbles up to window.
+  // Closes on a press anywhere else (the top bar's drag region included: the kit's onPressAnywhere)
+  // and on Esc.
   useEffect(() => {
     if (!menu) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setMenu(false);
+    const off = onPressAnywhere((e) => !ref.current?.contains(e.target as Node) && setMenu(false));
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
-    window.addEventListener("mousedown", close, true);
     window.addEventListener("keydown", esc);
     return () => {
-      window.removeEventListener("mousedown", close, true);
+      off();
       window.removeEventListener("keydown", esc);
     };
   }, [menu]);
