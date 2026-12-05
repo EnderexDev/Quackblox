@@ -23,6 +23,7 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 - Notices are small panels instead of pills, so a two-line one is no longer squeezed.
 - The bars of the hours chart are grey, with today's (or this week's) in white.
 - The installer and update window follows the new look.
+- The picked day in a profile's schedule is a white pill, like the other selections.
 
 ### Fixed
 - The schedule's time field saved on every keystroke and could put the old time back while you typed.
