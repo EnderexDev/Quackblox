@@ -11,9 +11,170 @@
 #   win-rig.ps1 fg                              the foreground window and its process
 #   win-rig.ps1 watch <pid> <ms> <exe> <ident>  foreground every 100 ms for ms; flags any window of the rig or its
 #                                               WebView2 processes in front or drawn on a monitor, and ends the rig
+#   win-rig.ps1 mkkeeper <out.exe>              compiles the desktop mode's keeper (below)
+#   win-rig.ps1 roblox                          the PIDs of every RobloxPlayerBeta (read only, for the before and after)
+#
+# The desktop mode: with RIG_DESKTOP=<name> in the environment, find, state, shot, hit, size and
+# sys run on a thread attached to that desktop (user32 talks to a desktop's windows from a thread
+# on it; PowerShell's own thread cannot be moved, SetThreadDesktop answers 170 there, measured
+# 05/12/26). fg and watch always run on the owner's desktop: that is what they watch.
+# The keeper (rig-keeper.exe <desktop> <exe> <log> <info.json> <ident>, a Windows-subsystem program
+# with no console: a PowerShell keeper ended with the shell command that started it, and one
+# started detached ran nothing, measured 05/12/26) creates the desktop (never switched to:
+# SwitchDesktop is never called), starts the exe on it with its output in <log>, writes {pid} to
+# <info.json>, and stays until the exe and every msedgewebview2 naming <ident> are gone; only then
+# it closes the desktop handle and writes {closed}. A failed CreateDesktop starts nothing.
 param([string]$Cmd, [string]$P1, [string]$P2, [string]$P3, [string]$P4)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+if (-not ('RigDesk' -as [type])) {
+Add-Type -ReferencedAssemblies System.Management.Automation @"
+using System;
+using System.Collections.Generic;
+using System.Management.Automation;
+using System.Management.Automation.Runspaces;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+public static class RigDesk {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct STARTUPINFO {
+    public int cb; public string lpReserved; public string lpDesktop; public string lpTitle;
+    public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+    public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+  [StructLayout(LayoutKind.Sequential)] struct SECURITY_ATTRIBUTES { public int nLength; public IntPtr lpSecurityDescriptor; public bool bInheritHandle; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateDesktopW(string name, IntPtr dev, IntPtr mode, int flags, uint access, IntPtr sa);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenDesktopW(string name, int flags, bool inherit, uint access);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool CloseDesktop(IntPtr h);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool SetThreadDesktop(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool CreateProcessW(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern IntPtr CreateFileW(string name, uint access, uint share, ref SECURITY_ATTRIBUTES sa, uint disp, uint flags, IntPtr tmpl);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+  /// Runs the script file with args on a new thread attached to the desktop, in a runspace that
+  /// uses that same thread; returns its output lines. Throws when the desktop cannot be opened or
+  /// attached: nothing then runs anywhere else.
+  public static string[] RunOn(string desktop, string script, string[] args) {
+    string[] result = null; Exception err = null;
+    var t = new Thread(() => {
+      IntPtr d = IntPtr.Zero;
+      try {
+        if (desktop.Equals("Default", StringComparison.OrdinalIgnoreCase) || desktop.Equals("Winlogon", StringComparison.OrdinalIgnoreCase)) throw new Exception("refused: desktop " + desktop);
+        // DESKTOP_READOBJECTS | CREATEWINDOW | ENUMERATE | WRITEOBJECTS | READ_CONTROL...: all.
+        d = OpenDesktopW(desktop, 0, false, 0x01FF);
+        if (d == IntPtr.Zero) throw new Exception("OpenDesktop " + desktop + " failed: " + Marshal.GetLastWin32Error());
+        if (!SetThreadDesktop(d)) throw new Exception("SetThreadDesktop failed: " + Marshal.GetLastWin32Error());
+        SetThreadDpiAwarenessContext(new IntPtr(-4));
+        var iss = InitialSessionState.CreateDefault();
+        using (var rs = RunspaceFactory.CreateRunspace(iss)) {
+          rs.ThreadOptions = PSThreadOptions.UseCurrentThread;
+          rs.Open();
+          using (var ps = PowerShell.Create()) {
+            ps.Runspace = rs;
+            ps.AddCommand(script);
+            foreach (var a in args) ps.AddArgument(a);
+            var outp = ps.Invoke();
+            if (ps.HadErrors && ps.Streams.Error.Count > 0) throw new Exception(ps.Streams.Error[0].ToString());
+            var lines = new List<string>();
+            foreach (var o in outp) if (o != null) lines.Add(o.ToString());
+            result = lines.ToArray();
+          }
+        }
+      } catch (Exception e) { err = e; }
+      finally { if (d != IntPtr.Zero) CloseDesktop(d); }
+    });
+    t.Start(); t.Join();
+    if (err != null) throw err;
+    return result;
+  }
+
+}
+"@
+}
+$KEEPER = @"
+using System;
+using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+public static class RigKeeper {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct STARTUPINFO {
+    public int cb; public string lpReserved; public string lpDesktop; public string lpTitle;
+    public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+    public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+  [StructLayout(LayoutKind.Sequential)] struct SECURITY_ATTRIBUTES { public int nLength; public IntPtr lpSecurityDescriptor; public bool bInheritHandle; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateDesktopW(string name, IntPtr dev, IntPtr mode, int flags, uint access, IntPtr sa);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool CloseDesktop(IntPtr h);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool CreateProcessW(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern IntPtr CreateFileW(string name, uint access, uint share, ref SECURITY_ATTRIBUTES sa, uint disp, uint flags, IntPtr tmpl);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
+
+  static void Info(string path, string json) { System.IO.File.WriteAllText(path, json); }
+  static string Esc(string s) { return s.Replace("\\", "\\\\").Replace("\"", "\\\""); }
+
+  static int Views(string ident) {
+    int n = 0;
+    using (var q = new ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE Name='msedgewebview2.exe'"))
+      foreach (ManagementObject o in q.Get()) { var c = o["CommandLine"] as string; if (c != null && c.Contains(ident)) n++; }
+    return n;
+  }
+
+  public static int Main(string[] a) {
+    string name = a[0], exe = a[1], log = a[2], info = a[3], ident = a[4];
+    try {
+      if (name.Equals("Default", StringComparison.OrdinalIgnoreCase) || name.Equals("Winlogon", StringComparison.OrdinalIgnoreCase)) throw new Exception("refused: desktop " + name);
+      if (ident.Length < 30) throw new Exception("refused: identifier " + ident);
+      IntPtr desk = CreateDesktopW(name, IntPtr.Zero, IntPtr.Zero, 0, 0x01FF, IntPtr.Zero);
+      if (desk == IntPtr.Zero) throw new Exception("CreateDesktop failed: " + Marshal.GetLastWin32Error());
+      var sa = new SECURITY_ATTRIBUTES { nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES)), bInheritHandle = true };
+      // FILE_APPEND_DATA | SYNCHRONIZE, shared read and write, OPEN_ALWAYS.
+      IntPtr h = CreateFileW(log, 0x0004 | 0x00100000, 0x1 | 0x2, ref sa, 4, 0x80, IntPtr.Zero);
+      if (h == new IntPtr(-1)) { CloseDesktop(desk); throw new Exception("log open failed: " + Marshal.GetLastWin32Error()); }
+      var si = new STARTUPINFO();
+      si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+      si.lpDesktop = "WinSta0\\" + name;
+      si.dwFlags = 0x100; // STARTF_USESTDHANDLES
+      si.hStdOutput = h; si.hStdError = h;
+      PROCESS_INFORMATION pi;
+      // CREATE_NO_WINDOW: a debug build is a console program; no console anywhere.
+      bool ok = CreateProcessW(null, new StringBuilder("\"" + exe + "\""), IntPtr.Zero, IntPtr.Zero, true, 0x08000000, IntPtr.Zero, System.IO.Path.GetDirectoryName(exe), ref si, out pi);
+      int e = Marshal.GetLastWin32Error();
+      CloseHandle(h);
+      if (!ok) { CloseDesktop(desk); throw new Exception("CreateProcess failed: " + e); }
+      CloseHandle(pi.hThread);
+      Info(info, "{\"pid\":" + pi.dwProcessId + ",\"desktop\":\"" + Esc(name) + "\"}");
+      WaitForSingleObject(pi.hProcess, 0xFFFFFFFF);
+      CloseHandle(pi.hProcess);
+      // Its WebView2 processes can outlive it a moment.
+      while (Views(ident) > 0) Thread.Sleep(1000);
+      bool closed = CloseDesktop(desk);
+      Info(info, "{\"pid\":" + pi.dwProcessId + ",\"desktop\":\"" + Esc(name) + "\",\"closed\":" + (closed ? "true" : "false") + "}");
+      return 0;
+    } catch (Exception ex) {
+      try { Info(info, "{\"error\":\"" + Esc(ex.Message) + "\"}"); } catch { }
+      return 1;
+    }
+  }
+}
+"@
+$onDesk = @('find', 'check', 'state', 'shot', 'hit', 'size', 'sys')
+if ($env:RIG_DESKTOP -and -not $env:RIG_DESKTOP_INSIDE -and $onDesk -contains $Cmd) {
+  $env:RIG_DESKTOP_INSIDE = '1'
+  $lines = [RigDesk]::RunOn($env:RIG_DESKTOP, $PSCommandPath, [string[]]@($Cmd, $P1, $P2, $P3, $P4))
+  $lines | ForEach-Object { $_ }
+  exit 0
+}
 if (-not ('RigWin' -as [type])) {
 Add-Type -ReferencedAssemblies System.Drawing @"
 using System;
@@ -40,6 +201,15 @@ public static class RigWin {
   [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr MonitorFromRect(ref RECT r, uint flags);
+  [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public int dwFlags; }
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetMonitorInfoW(IntPtr m, ref MONITORINFO i);
+  [DllImport("user32.dll")] public static extern IntPtr GetThreadDesktop(uint id);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr h, int i, StringBuilder b, int n, out int need);
+  public static string DesktopName() { var b = new StringBuilder(256); int n; GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), 2, b, 512, out n); return b.ToString(); }
+  // The monitor the window is on (nearest), its whole rect and its work area, as this desktop sees them.
+  public static MONITORINFO Monitor(IntPtr h) { var i = new MONITORINFO(); i.cbSize = Marshal.SizeOf(typeof(MONITORINFO)); GetMonitorInfoW(MonitorFromWindow(h, 2), ref i); return i; }
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -160,7 +330,7 @@ switch ($Cmd) {
   'find' {
     $pid_ = [uint32]$P1
     $all = [RigWin]::TopLevel($pid_)
-    $main = $all | Where-Object { [RigWin]::GetWindow($_, 4) -eq [IntPtr]::Zero -and [RigWin]::Text($_) -eq 'Quackblox' -and [RigWin]::IsWindowVisible($_) } | Select-Object -First 1
+    $main = $all | Where-Object { [RigWin]::GetWindow($_, 4) -eq [IntPtr]::Zero -and ([RigWin]::Text($_) -eq 'Quackblox' -or [RigWin]::Text($_) -eq 'Quackblox Dev') -and [RigWin]::IsWindowVisible($_) } | Select-Object -First 1
     Out-Json @{ hwnd = if ($main) { [int64]$main } else { 0 }; windows = @($all | ForEach-Object { @{ hwnd = [int64]$_; title = [RigWin]::Text($_); class = [RigWin]::Class($_); visible = [RigWin]::IsWindowVisible($_) } }) }
   }
   'check' {
@@ -189,6 +359,8 @@ switch ($Cmd) {
       client = @{ left = $p.X; top = $p.Y; width = $c.R; height = $c.B }
       dpi = $dpi; scale = $dpi / 96
       cloaked = [RigWin]::Cloaked($h)
+      desktop = [RigWin]::DesktopName()
+      monitor = Rect (([RigWin]::Monitor($h)).rcMonitor); work = Rect (([RigWin]::Monitor($h)).rcWork)
       onScreen = ([RigWin]::OnScreen([uint32]$P2, $family, $true) -ne [IntPtr]::Zero)
       drawnOnScreen = ([RigWin]::OnScreen([uint32]$P2, $family, $false) -ne [IntPtr]::Zero)
       family = $family
@@ -230,6 +402,11 @@ switch ($Cmd) {
     Out-Json @{ posted = $ok; what = $P2 }
   }
   'fg' { Out-Json (Fg) }
+  'roblox' { Out-Json @{ pids = @(Get-Process -Name RobloxPlayerBeta -ErrorAction SilentlyContinue | ForEach-Object { $_.Id } | Sort-Object) } }
+  'mkkeeper' {
+    Add-Type -OutputAssembly $P1 -OutputType WindowsApplication -ReferencedAssemblies System.Management -TypeDefinition $KEEPER
+    Out-Json @{ built = (Test-Path $P1); path = $P1 }
+  }
   'watch' {
     $pid_ = [uint32]$P1
     $exe = $P3
