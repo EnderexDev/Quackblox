@@ -364,8 +364,12 @@ function useAppState() {
           clearWait();
           break;
         case "opened":
-          // A Dev that leaves the multi to the official app closes no Roblox: no "the open one will close".
-          notify(s.multi || byOfficialRef.current ? tx.openingGame(s.game, s.name) : tx.openingWithoutMulti(s.name), s.multi ? "success" : "info");
+          // Without the multi the Roblox already open closes (Roblox's own lock). A Dev has the multi
+          // only while an official Quackblox runs, so its text says to open that one.
+          notify(
+            s.multi ? tx.openingGame(s.game, s.name) : byOfficialRef.current ? tx.openingWithoutMultiDev(s.name) : tx.openingWithoutMulti(s.name),
+            s.multi ? "success" : "info",
+          );
           if (s.account !== "app") loadAccounts();
           // The client takes a few seconds to show; the button stays busy meanwhile.
           setTimeout(() => markBusy(s.account, false), 4000);

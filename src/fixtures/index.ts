@@ -196,11 +196,17 @@ const COMMANDS: Record<string, (a: Args) => unknown> = {
   play: () => ({ multi: world.multi.active }),
   launch_run: (a) => {
     const plan = a.plan as Plan;
-    setTimeout(() =>
+    setTimeout(() => {
       plan.accounts.forEach((key) =>
         emit("launch", { account: key, name: nameOf(key), kind: "opened", game: plan.gameName, playing: 0, max: 0, multi: world.multi.active, error: null, count: 0 }),
-      ),
-    );
+      );
+      // Without the multi, Roblox's own lock closes the clients that were already open (a Dev with
+      // no official Quackblox, or the official with the multi waiting).
+      if (!world.multi.active && world.clients.clients.some((c) => !plan.accounts.includes(c.account))) {
+        world.clients.clients = world.clients.clients.filter((c) => plan.accounts.includes(c.account));
+        emit("clients", clientsNow());
+      }
+    });
     return { opened: plan.accounts.length, failed: [] };
   },
   launch_stop: (a) => {

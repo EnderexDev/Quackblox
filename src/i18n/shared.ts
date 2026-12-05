@@ -52,6 +52,8 @@ export const pt = {
   pickGameFirst: "Escolhe um jogo primeiro, lá em cima",
   openingGame: (game: string, account: string) => `Abrindo ${game} com ${account}`,
   openingWithoutMulti: (account: string) => `Abrindo com ${account}. O multi está esperando, então o Roblox que já estava aberto vai fechar`,
+  // Quackblox Dev with no official Quackblox running: no multi, and nothing of its own closes the other.
+  openingWithoutMultiDev: (account: string) => `Abrindo com ${account}. Sem o Quackblox oficial não tem multi, então o Roblox que já estava aberto vai fechar. Abre o oficial pra ter o multi`,
   closedRoblox: "Fechei o Roblox que estava aberto pra ligar o multi",
   accountAdded: (name: string) => `${name} entrou no Quackblox`,
   accountRemoved: (name: string) => `${name} saiu da lista`,
@@ -239,6 +241,7 @@ export const en: typeof pt = {
   pickGameFirst: "Pick a game first, up top",
   openingGame: (game, account) => `Opening ${game} with ${account}`,
   openingWithoutMulti: (account) => `Opening with ${account}. The multi is waiting, so the Roblox that was already open will close`,
+  openingWithoutMultiDev: (account) => `Opening with ${account}. Without the official Quackblox there is no multi, so the Roblox that was already open will close. Open the official one for the multi`,
   closedRoblox: "Closed the Roblox that was open to turn the multi on",
   accountAdded: (name) => `${name} joined Quackblox`,
   accountRemoved: (name) => `${name} was removed from the list`,
