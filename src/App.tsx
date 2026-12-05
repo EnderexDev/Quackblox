@@ -32,12 +32,13 @@
 // .kit-seg / .kit-seg-btn (only where the app already switches between views or filters),
 // .kit-pill, .kit-icon-btn. The frame already uses .kit-rail, .kit-rail-item, .kit-rail-fill,
 // .kit-panel and .kit-icon-btn. Two traps inside a screen:
-//   - No blur: frame.css sets --kit-blur: none on .screen, because a backdrop-filter (like a
-//     transform or a filter) traps a sheet (position: fixed) opened from inside that block.
+//   - No blur: tokens.css sets --kit-card-blur: none (cards never blur, only the rail and the
+//     dock), because a backdrop-filter (like a transform or a filter) traps a sheet (position:
+//     fixed) opened from inside that block. A .kit-panel inside a screen would still blur.
 //   - A <section> inside .screen gets shared.css's block look (.screen section), which outweighs
 //     .kit-card's padding and radius; put .kit-card on a <div>, or restyle under .screen-<id>.
-// Colours and the two kit tokens (--kit-panel-bg, --kit-blur: the one line that turns the blur
-// off on every panel) live in src/styles/tokens.css.
+// Colours and the kit tokens (--kit-panel-bg, --kit-blur: the one line that turns the blur off on
+// every panel, --kit-card-blur: none on every card) live in src/styles/tokens.css.
 //
 // Shared by every screen, and edited only by the frame's owner (a screen restyles them under its
 // own root class instead): src/components/ (AccountSheet, FriendsSheet, Screens wall, Palette,

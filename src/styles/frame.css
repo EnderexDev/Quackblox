@@ -85,11 +85,10 @@
 }
 
 /* The screen picked: no panel of its own, its blocks are the panels (shared.css). It scrolls
-   alone; the top bar, the rail and the dock stay. No blur inside it: a .kit-card would read
-   --kit-blur, and a backdrop-filter traps a sheet (position: fixed) opened from inside the block
-   to the block's box (shared.css). */
+   alone; the top bar, the rail and the dock stay. No blur inside it: its .kit-card blocks read
+   --kit-card-blur, none (tokens.css), and a backdrop-filter would trap a sheet (position: fixed)
+   opened from inside the block to the block's box (shared.css). */
 .screen {
-  --kit-blur: none;
   grid-area: main;
   min-width: 0;
   min-height: 0;

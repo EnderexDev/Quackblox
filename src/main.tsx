@@ -2,7 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import App from "./App";
 import { Setup } from "./components/Setup";
+import { WindowStrip } from "./components/WindowControls";
 import { startUpdateChecks } from "./update";
 import { setLang } from "./i18n";
 import { IS_DEV } from "./components/Logo";
@@ -10,12 +12,9 @@ import type { Settings } from "./api";
 import "./styles/index.css";
 
 // Invented data in place of the Rust side, for tools/ui-shot.mjs. Only a build made with
-// VITE_FIXTURE set carries it: without the flag this line and src/fixtures/ are left out.
+// VITE_FIXTURE set carries it: without the flag this line and src/fixtures/ are left out. App and
+// the kit's WindowControls.tsx are imported above it: neither touches Tauri as it loads.
 if (import.meta.env.VITE_FIXTURE) await import("./fixtures");
-
-// After the fixtures: App reaches the kit's WindowControls.tsx, which reads the current window as it
-// loads, and in tools/ui-shot.mjs that window exists only once the fixtures stand in for Tauri.
-const [{ default: App }, { WindowStrip }] = await Promise.all([import("./App"), import("./components/WindowControls")]);
 
 /**
  * The main window has no Windows frame (tauri.conf.json): a render error would leave it blank,

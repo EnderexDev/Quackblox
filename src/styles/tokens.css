@@ -40,9 +40,13 @@
   --shadow-popup: 0 20px 50px rgba(0, 0, 0, 0.5);
 
   /* The kit's panels and cards (kit.css): the frame's glass. The blur is here alone, so one line
-     turns it off on every panel and card (frame.css keeps it off inside .screen already). */
+     turns it off on every panel. Only the big panels (the rail, the dock) blur; the cards of a
+     screen don't, as in Quackify (Bruno's call, 04/12: 114% of a core with blur on the cards, 62%
+     without). It also keeps a sheet (position: fixed) opened from inside a card from being
+     trapped to the card's box, which any backdrop-filter does. */
   --kit-panel-bg: var(--glass);
   --kit-blur: var(--blur);
+  --kit-card-blur: none;
 
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);

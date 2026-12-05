@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Client, Presence, User } from "../../api";
 import { LeafIcon, LoginIcon, MoreIcon, MutedIcon, PlayIcon, RejoinIcon, SoundIcon } from "../../components/icons";
+import { onPressAnywhere } from "../../components/WindowControls";
 import { useT } from "../../i18n";
 import { memory, presenceText } from "../../lib/text";
 export type MenuItem = { icon: React.ReactNode; label: string; run: () => void; danger?: boolean };
@@ -48,17 +49,15 @@ export function AccountCard(p: {
   const t = useT();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  // Closes on a press anywhere else and on Esc. The press is heard in the capture phase: the top
-  // bar is a Tauri drag region, and Tauri's drag script (on document, bubble phase) stops a press
-  // there before it bubbles up to window.
+  // Closes on a press anywhere else (the top bar's drag region included: the kit's onPressAnywhere)
+  // and on Esc.
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const off = onPressAnywhere((e) => !ref.current?.contains(e.target as Node) && setOpen(false));
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("mousedown", close, true);
     window.addEventListener("keydown", esc);
     return () => {
-      window.removeEventListener("mousedown", close, true);
+      off();
       window.removeEventListener("keydown", esc);
     };
   }, [open]);

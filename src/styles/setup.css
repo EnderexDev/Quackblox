@@ -62,9 +62,11 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 3px solid color-mix(in srgb, var(--accent) 22%, transparent);
-  border-top-color: var(--accent);
-  border-right-color: var(--accent);
+  /* A spinner is white (the text colour), never the accent: the accent is for what is live and
+     for the main action (Bruno's call, 04/12). */
+  border: 3px solid color-mix(in srgb, var(--text) 18%, transparent);
+  border-top-color: var(--text);
+  border-right-color: var(--text);
   animation: spin 1.2s linear infinite;
 }
 
@@ -113,8 +115,9 @@
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: inherit;
-  background: var(--accent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+  /* White, as the spinner above it: a busy mark, not an action. */
+  background: var(--text);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--text) 35%, transparent);
   transition: width var(--t-mid) var(--ease-out);
 }
 
