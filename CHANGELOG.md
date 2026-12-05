@@ -7,6 +7,30 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+### Added
+- A new layout: the window is split into five screens on a rail of icons (Play, Groups and profiles, Watch, Hours, Settings) instead of one long page, with loose rounded panels and the same colours as before.
+- Quackblox draws its own title bar: the top bar moves the window, and minimize, maximize and close are its own buttons. Close still keeps Quackblox in the tray. Tested without a real mouse; dragging and resizing by the edges should work the same as with the Windows frame.
+- A bar at the bottom with the open Roblox windows, on every screen while one is open: one pill per account (a click brings its window forward) and Grid, Minimize others, Screens and Close all.
+- Two numbers on the Play screen: played today and how many Roblox are open.
+- The Hours screen shows today, this week and the day the count started as big numbers above the chart.
+
+### Changed
+- The three switches of the old footer (start with Windows, close the Roblox that blocks the multi, hotkeys), the language and the version moved to Settings.
+- The game's favourites and recents share one line that scrolls sideways, so the accounts stay in view.
+- An account's colour is a dot by its name and the ring of its avatar, in place of the strip on the card's side.
+- The drop history filters by account with pills, and Roblox's code has its own column.
+- Hints that only showed on hover in Watch and Settings are now written under each switch.
+- Notices are small panels instead of pills, so a two-line one is no longer squeezed.
+- The bars of the hours chart are grey, with today's (or this week's) in white.
+- The installer and update window follows the new look.
+
+### Fixed
+- The schedule's time field saved on every keystroke and could put the old time back while you typed.
+- Picking a favourite while a search was still answering could swap it for the search result and leave "Searching..." stuck.
+- Closing the picked game left the server list and the favourite name box open for the next game.
+- An account's settings ran past their panel in a small window, and the palette's search field got squeezed over a long list.
+- The installer's error screen was a few pixels taller than its window.
+
 ## [0.8.12] - 2026-12-02
 
 ### Fixed
