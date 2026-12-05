@@ -195,8 +195,15 @@ impl Variant {
     }
 }
 
-/// The variant the window shows and the settings' defaults follow: the test rig (a Dev build)
-/// takes the official's, so its pictures stay what they were.
+/// The script every window gets: none in a test rig run, whose window takes its look from the
+/// page's build mode (import.meta.env.DEV), the plain rig the official's and `win-rig --dev` the
+/// Dev's; the variant's otherwise.
+pub fn init_script_for(variant: Variant, rig: bool) -> Option<String> {
+    (!rig).then(|| variant.init_script())
+}
+
+/// The variant the settings' defaults follow: the test rig (a Dev build) takes the official's,
+/// so its pictures stay what they were.
 pub fn looks() -> Variant {
     if crate::rig::on() { Variant::Official } else { CURRENT }
 }
@@ -232,9 +239,14 @@ pub fn check(context_identifier: &str) -> bool {
     false
 }
 
-/// A Tauri plugin that sets `window.__QUACKBLOX_VARIANT__` in every webview of the app.
+/// A Tauri plugin that sets `window.__QUACKBLOX_VARIANT__` in every webview of the app (none in
+/// a rig run).
 pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
-    tauri::plugin::Builder::new("quackblox-variant").js_init_script(looks().init_script()).build()
+    let builder = tauri::plugin::Builder::new("quackblox-variant");
+    match init_script_for(CURRENT, crate::rig::on()) {
+        Some(script) => builder.js_init_script(script).build(),
+        None => builder.build(),
+    }
 }
 
 /// A name as a null-terminated UTF-16 buffer, at compile time (multi.rs's const PCWSTRs). Names
@@ -360,9 +372,13 @@ mod tests {
     }
 
     #[test]
-    fn init_script_for_both() {
-        assert_eq!(Variant::Official.init_script(), r#"window.__QUACKBLOX_VARIANT__ = "official";"#);
-        assert_eq!(Variant::Dev.init_script(), r#"window.__QUACKBLOX_VARIANT__ = "dev";"#);
+    fn init_script_per_case() {
+        // Official and Dev: the variant's value.
+        assert_eq!(init_script_for(Variant::Official, false).as_deref(), Some(r#"window.__QUACKBLOX_VARIANT__ = "official";"#));
+        assert_eq!(init_script_for(Variant::Dev, false).as_deref(), Some(r#"window.__QUACKBLOX_VARIANT__ = "dev";"#));
+        // A rig run (a Dev build, plain or win-rig --dev): no script, the page's build mode decides.
+        assert_eq!(init_script_for(Variant::Dev, true), None);
+        assert_eq!(init_script_for(Variant::Official, true), None);
     }
 
     #[test]
