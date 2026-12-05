@@ -83,13 +83,15 @@
   font-size: 10px;
 }
 
-/* accent-2: the light theme's accent is too pale on its surface for a mark. */
+/* Grey bars; the current period's (today, this week) and the hovered one in the text colour, as
+   Quackify's "this week" card. No accent: nothing here is live. */
 .chart-bar {
-  fill: var(--accent-2);
+  fill: color-mix(in srgb, var(--text) 30%, transparent);
 }
 
+.chart-bar.now,
 .chart-bar.on {
-  fill: var(--accent);
+  fill: var(--text);
 }
 
 .chart-readout {

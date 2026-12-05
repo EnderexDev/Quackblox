@@ -31,7 +31,8 @@ export const weekSecs = (stats: Stats, ago = 0, user = "") => {
 };
 
 /** Hours per day (the last 14) or per week (the last 8, Sunday first as the schedule's days), of
- * every account or one. One series, one color: the bars are the amount, the hover says it. */
+ * every account or one. The bars are grey, the current period's (the series' last: today, or this
+ * week) is white, and so is the one under the mouse, whose amount the readout says. */
 export function HoursChart({ stats, who }: { stats: Stats; who: (id: string) => string }) {
   const t = useT();
   const [weeks, setWeeks] = useState(false);
@@ -123,7 +124,7 @@ export function HoursChart({ stats, who }: { stats: Stats; who: (id: string) => 
                 <rect x={left + slot * i} y={0} width={slot} height={H} fill="transparent" />
                 {b.secs > 0 && (
                   <path
-                    className={`chart-bar ${hover === i ? "on" : ""}`}
+                    className={`chart-bar${i === bars.length - 1 ? " now" : ""}${hover === i ? " on" : ""}`}
                     d={`M${x},${y(0)} V${y(0) - h + Math.min(4, h)} Q${x},${y(0) - h} ${x + Math.min(4, h)},${y(0) - h} H${x + barW - Math.min(4, h)} Q${x + barW},${y(0) - h} ${x + barW},${y(0) - h + Math.min(4, h)} V${y(0)} Z`}
                   />
                 )}
