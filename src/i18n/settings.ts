@@ -2,6 +2,10 @@
 // Both languages here; every key lives in exactly one area file (index.ts checks it).
 
 export const pt = {
+  // The screen's title
+  settingsTitle: "Ajustes",
+  settingsTitleDim: "do Quackblox",
+
   // Top bar
   languageLabel: "Idioma",
 
@@ -58,6 +62,10 @@ export const pt = {
 };
 
 export const en: typeof pt = {
+  // The screen's title
+  settingsTitle: "Settings",
+  settingsTitleDim: "for Quackblox",
+
   // Top bar
   languageLabel: "Language",
 

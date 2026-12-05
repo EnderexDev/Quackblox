@@ -88,16 +88,18 @@ export function ScreensSheet({ screens, onClose }: { screens: Screen[]; onClose:
             <CloseIcon size={14} />
           </button>
         </div>
-        <span className="muted small">{t.wallHint}</span>
-        {screens.length === 0 ? (
-          <span className="muted small">{t.wallEmpty}</span>
-        ) : (
-          <div className="screen-wall">
-            {screens.map((s) => (
-              <Tile key={s.key} screen={s} />
-            ))}
-          </div>
-        )}
+        <div className="sheet-body">
+          <span className="muted small">{t.wallHint}</span>
+          {screens.length === 0 ? (
+            <span className="muted small">{t.wallEmpty}</span>
+          ) : (
+            <div className="screen-wall">
+              {screens.map((s) => (
+                <Tile key={s.key} screen={s} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

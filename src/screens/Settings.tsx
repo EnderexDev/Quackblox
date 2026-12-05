@@ -7,6 +7,7 @@
 // General, Phone and Discord, Carry, About (settings.css); two in a wide one, each card pinned to
 // its column (General and Carry on the left, About above Phone on the right), so turning the phone
 // page on or off never moves a card, nor the switch under the pointer.
+import { ScreenTitle } from "../components/ScreenTitle";
 import { useT } from "../i18n";
 import { useApp } from "../state";
 import { ExtrasBlock } from "./settings/ExtrasBlock";
@@ -19,31 +20,34 @@ export function Settings() {
   const t = useT();
   const app = useApp();
   return (
-    <div className="settings-cols">
-      <div className="settings-col">
-        <div className="kit-card settings-card block general">
-          <div className="set-head">
-            <h2>{t.settingsGeneral}</h2>
-          </div>
-          <div className="set-rows">
-            <SwitchRow label={t.startWithWindows} hint={t.startWithWindowsHint} on={app.startup} onChange={app.changeStartup} />
-            <SwitchRow label={t.autoClose} hint={t.autoCloseTitle} on={app.autoClose} disabled={app.savingSettings} onChange={(v) => app.saveSettings({ autoClose: v })} />
-            <SwitchRow label={t.hotkeys} hint={t.hotkeysTitle} on={app.hotkeys} disabled={app.savingSettings} onChange={(v) => app.saveSettings({ hotkeys: v })} />
-            <div className="set-row">
-              <span className="set-text">
-                <span className="set-label">{t.languageLabel}</span>
-              </span>
-              <LanguageSwitch onChange={app.changeLanguage} />
+    <>
+      <ScreenTitle lead={t.settingsTitle} dim={t.settingsTitleDim} />
+      <div className="settings-cols">
+        <div className="settings-col">
+          <div className="kit-card settings-card block general">
+            <div className="set-head">
+              <h2>{t.settingsGeneral}</h2>
             </div>
+            <div className="set-rows">
+              <SwitchRow label={t.startWithWindows} hint={t.startWithWindowsHint} on={app.startup} onChange={app.changeStartup} />
+              <SwitchRow label={t.autoClose} hint={t.autoCloseTitle} on={app.autoClose} disabled={app.savingSettings} onChange={(v) => app.saveSettings({ autoClose: v })} />
+              <SwitchRow label={t.hotkeys} hint={t.hotkeysTitle} on={app.hotkeys} disabled={app.savingSettings} onChange={(v) => app.saveSettings({ hotkeys: v })} />
+              <div className="set-row">
+                <span className="set-text">
+                  <span className="set-label">{t.languageLabel}</span>
+                </span>
+                <LanguageSwitch onChange={app.changeLanguage} />
+              </div>
+            </div>
+            <p className="set-note">{t.trayTitle}</p>
           </div>
-          <p className="set-note">{t.trayTitle}</p>
+          <TransferBlock />
         </div>
-        <TransferBlock />
+        <div className="settings-col">
+          <UpdateLink />
+          <ExtrasBlock phone={app.extras.phone} richPresence={app.extras.richPresence} saving={app.savingSettings} onSave={app.saveSettings} />
+        </div>
       </div>
-      <div className="settings-col">
-        <UpdateLink />
-        <ExtrasBlock phone={app.extras.phone} richPresence={app.extras.richPresence} saving={app.savingSettings} onSave={app.saveSettings} />
-      </div>
-    </div>
+    </>
   );
 }

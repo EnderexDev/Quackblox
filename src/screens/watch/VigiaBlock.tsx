@@ -26,10 +26,6 @@ export function VigiaBlock({ settings, saving, onSave }: { settings: VigiaSettin
   };
   return (
     <>
-      <div className="block-head watch-head">
-        <h2>{t.vigiaTitle}</h2>
-        <span className="muted small">{t.vigiaHint}</span>
-      </div>
       <div className="vigia-cards">
         <div className="kit-card vigia-card vigia-notices">
           <h3>{t.vigiaNotices}</h3>

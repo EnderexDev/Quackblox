@@ -3,18 +3,7 @@
    the corner button opens its edit menu, a dashed "new" card closes the grid), then the schedule as
    one card with its rows. The sheets portal to body, out of .screen-groups: they carry .org-sheet. */
 
-/* ---- The title ---- */
-.screen-groups .org-top {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 4px 4px;
-}
-
-.screen-groups .org-hint {
-  max-width: 640px;
-  line-height: 1.45;
-}
+/* The title is the screens' own (shared.css .screen-head). */
 
 /* A grid's name, loose above its cards (a shelf's title). */
 .screen-groups .org-head {
@@ -304,13 +293,12 @@
 .org-sheet {
   gap: 12px;
   width: min(540px, 100%);
-  max-height: min(86vh, 100%);
-  padding: 18px 20px 20px;
+  max-height: min(86vh, var(--sheet-room));
   border-radius: var(--kit-r-panel);
 }
 
-/* Every row keeps its height; the accounts take what is left and scroll. */
-.org-sheet > * {
+/* Every row keeps its height and the body scrolls under the head (shared.css .sheet-body). */
+.org-sheet .sheet-body > * {
   flex: none;
 }
 

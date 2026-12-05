@@ -8,6 +8,7 @@ import { ClockIcon, CloseIcon, LeafIcon, MoreIcon, PlayIcon, PlusIcon, SlidersIc
 import { useT } from "../../i18n";
 import type { Person } from "../../state";
 import { toast } from "../../toast";
+import { ScreenTitle } from "../../components/ScreenTitle";
 import { useWindowModal } from "../../components/WindowControls";
 
 const newId = () => crypto.randomUUID();
@@ -95,12 +96,7 @@ export function OrganizeBlock(p: {
 
   return (
     <>
-      <div className="org-top">
-        <h1 className="kit-title">
-          {t.orgTitleLead} <span className="kit-dim">{t.orgTitleDim}</span>
-        </h1>
-        <p className="muted small org-hint">{t.orgHint}</p>
-      </div>
+      <ScreenTitle lead={t.orgTitleLead} dim={t.orgTitleDim} hint={t.orgHint} />
 
       <h2 className="org-head">{t.groups}</h2>
       <div className="org-grid" data-org="groups">
@@ -389,14 +385,16 @@ function OrgCard(p: {
   const t = useT();
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // The press is heard in the capture phase: the top bar is a Tauri drag region, and Tauri's drag
+  // script (on document, bubble phase) stops a press there before it bubbles up to window.
   useEffect(() => {
     if (!menu) return;
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setMenu(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
-    window.addEventListener("mousedown", close);
+    window.addEventListener("mousedown", close, true);
     window.addEventListener("keydown", esc);
     return () => {
-      window.removeEventListener("mousedown", close);
+      window.removeEventListener("mousedown", close, true);
       window.removeEventListener("keydown", esc);
     };
   }, [menu]);
@@ -483,11 +481,11 @@ function Sheet(p: { title: string; onClose: () => void; children: React.ReactNod
       <div className="sheet org-sheet" role="dialog" aria-label={p.title}>
         <div className="sheet-head">
           <h3>{p.title}</h3>
-          <button className="round-btn small-btn" onClick={p.onClose} aria-label={t.close}>
-            <CloseIcon size={16} />
+          <button className="kit-icon-btn" onClick={p.onClose} aria-label={t.close} title={t.close}>
+            <CloseIcon size={14} />
           </button>
         </div>
-        {p.children}
+        <div className="sheet-body">{p.children}</div>
       </div>
     </div>,
     document.body,

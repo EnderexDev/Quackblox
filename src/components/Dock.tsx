@@ -24,7 +24,14 @@ export function Dock() {
   return (
     <footer className={`dock kit-panel ${crowded ? "crowded" : ""}`} aria-label={t.dockLabel}>
       <span className="live-dot" />
-      <span className="dock-count">{t.dockCount(app.windowsOpen)}</span>
+      {/* Short of room, only the number shows (frame.css); the whole text stays for the tooltip,
+          the screen reader and the wide dock. */}
+      <span className="dock-count" title={t.dockCount(app.windowsOpen)} aria-label={t.dockCount(app.windowsOpen)}>
+        <span className="dock-count-full">{t.dockCount(app.windowsOpen)}</span>
+        <span className="dock-count-short" aria-hidden>
+          {app.windowsOpen}
+        </span>
+      </span>
       <div className="dock-chips">
         {app.screenList.map((s) => {
           const face = app.avatarOf(s.key);

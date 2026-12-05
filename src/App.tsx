@@ -12,8 +12,11 @@
 //   hours     src/screens/Hours.tsx + src/screens/hours/ (StatsBlock, HoursChart)
 //             src/styles/hours.css, src/i18n/hours.ts
 //   settings  src/screens/Settings.tsx + src/screens/settings/ (ExtrasBlock, TransferBlock,
-//             UpdateLink, LanguageSwitch), src/styles/settings.css, src/i18n/settings.ts
-// A screen's root is <main class="screen screen-<id>" data-view="<id>"> (below). A new rule for
+//             UpdateLink: the whole About card, LanguageSwitch, SwitchRow: one row of a label,
+//             its hint and a switch), src/styles/settings.css, src/i18n/settings.ts
+// A screen's root is <main class="screen screen-<id>" data-view="<id>"> (below). Each screen opens
+// with components/ScreenTitle.tsx (the big title with its dimmed part and the hint under it, placed
+// by shared.css .screen-head), the same place and size on all five. A new rule for
 // one screen goes under .screen-<id>; the rules already in the screen stylesheets were moved there
 // as they were and are not scoped yet, so check a class is not used by another screen before
 // restyling it.
@@ -38,9 +41,10 @@
 //
 // Shared by every screen, and edited only by the frame's owner (a screen restyles them under its
 // own root class instead): src/components/ (AccountSheet, FriendsSheet, Screens wall, Palette,
-// Toggle, icons, Logo), src/styles/shared.css (blocks, buttons, toggles, toasts, sheets),
-// src/i18n/shared.ts, src/lib/ (games, text, settings, hours: playedToday and secsOnDay), this
-// file and src/state.ts. The installer is apart: src/components/Setup.tsx, setup.css, i18n/setup.ts.
+// Toggle, icons, Logo, ScreenTitle, HoursValue), src/styles/shared.css (blocks, buttons, toggles,
+// toasts, sheets: below the title band, head with the kit's close, then a .sheet-body that
+// scrolls), src/i18n/shared.ts, src/lib/ (games, text, settings, hours: playedToday, secsOnDay and
+// splitHours), this file and src/state.ts. The installer is apart: src/components/Setup.tsx, setup.css, i18n/setup.ts.
 //
 // State: useAppState() below holds the data, the effects and the actions, and hands the whole
 // object down through AppContext. A screen or a frame piece reads it with useApp() from

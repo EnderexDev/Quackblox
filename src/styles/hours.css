@@ -1,10 +1,6 @@
 /* The Hours screen (src/screens/Hours.tsx): the title, three big numbers, then one loose panel with
    the chart and the rows of each account, the reset on its corner. */
 
-.screen-hours .hours-head {
-  padding: 4px 6px 0;
-}
-
 /* ---- Today, this week, counting since ---- */
 .hours-numbers {
   display: grid;

@@ -48,33 +48,35 @@ export function FriendsSheet(p: { account: string; name: string; onClose: () => 
       <div className="sheet play-sheet" role="dialog" aria-label={t.friendsTitle(p.name)}>
         <div className="sheet-head">
           <h3>{t.friendsTitle(p.name)}</h3>
-          <button className="kit-corner-btn" onClick={p.onClose} aria-label={t.close}>
+          <button className="kit-icon-btn" onClick={p.onClose} aria-label={t.close} title={t.close}>
             <CloseIcon size={14} />
           </button>
         </div>
-        {friends === null ? (
-          <span className="muted small">{t.loading}</span>
-        ) : friends.length === 0 ? (
-          <span className="muted small">{t.noFriendsInGame}</span>
-        ) : (
-          <div className="friend-list">
-            {friends.map((f) => (
-              <div key={f.id} className="friend">
-                {faces[f.id] ? <img className="friend-face" src={faces[f.id]} alt="" /> : <span className="friend-face" />}
-                <div className="friend-text">
-                  <span className="friend-name">{f.displayName || f.name}</span>
-                  <span className="muted small">
-                    {f.location}
-                    {!f.jobId && ` · ${t.serverHidden}`}
-                  </span>
+        <div className="sheet-body">
+          {friends === null ? (
+            <span className="muted small">{t.loading}</span>
+          ) : friends.length === 0 ? (
+            <span className="muted small">{t.noFriendsInGame}</span>
+          ) : (
+            <div className="friend-list">
+              {friends.map((f) => (
+                <div key={f.id} className="friend">
+                  {faces[f.id] ? <img className="friend-face" src={faces[f.id]} alt="" /> : <span className="friend-face" />}
+                  <div className="friend-text">
+                    <span className="friend-name">{f.displayName || f.name}</span>
+                    <span className="muted small">
+                      {f.location}
+                      {!f.jobId && ` · ${t.serverHidden}`}
+                    </span>
+                  </div>
+                  <button className="pill-btn small" disabled={!f.jobId || going !== null} onClick={() => go(f)}>
+                    {going === f.id ? t.searching : t.goWith}
+                  </button>
                 </div>
-                <button className="pill-btn small" disabled={!f.jobId || going !== null} onClick={() => go(f)}>
-                  {going === f.id ? t.searching : t.goWith}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

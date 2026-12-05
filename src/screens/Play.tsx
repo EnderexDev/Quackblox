@@ -2,6 +2,8 @@
 // two numbers in a row of cards, then the accounts as cards (3 a row at 980 wide).
 import { api } from "../api";
 import { ArrowUpIcon, FollowIcon, GlobeIcon, PcIcon, PlusIcon, SlidersIcon, TrashIcon, UsersIcon } from "../components/icons";
+import { HoursValue } from "../components/HoursValue";
+import { ScreenTitle } from "../components/ScreenTitle";
 import { Toggle } from "../components/Toggle";
 import { useT } from "../i18n";
 import { playedToday } from "../lib/hours";
@@ -16,13 +18,9 @@ export function Play() {
   const app = useApp();
   const { game, lists, saveLists, accounts, appUser, appSaved, avatars } = app;
   const today = app.stats ? playedToday(app.stats) : 0;
-  const hours = Math.floor(today / 3600);
-  const minutes = Math.floor((today % 3600) / 60);
   return (
     <>
-      <h1 className="kit-title play-title">
-        {t.playTitle} <span className="kit-dim">{t.playTitleDim(app.playable)}</span>
-      </h1>
+      <ScreenTitle lead={t.playTitle} dim={t.playTitleDim(app.playable)} />
 
       <div className="play-top">
         <div className="kit-card play-game">
@@ -44,16 +42,7 @@ export function Play() {
         <div className="kit-card play-number" data-number="today">
           <div className="kit-stat">
             <span className="kit-stat-label">{t.playedToday}</span>
-            <span className="kit-stat-value">
-              {hours > 0 && (
-                <>
-                  {hours}
-                  <small>h</small>{" "}
-                </>
-              )}
-              {minutes}
-              <small>min</small>
-            </span>
+            <HoursValue secs={today} />
           </div>
         </div>
         <div className="kit-card play-number" data-number="open">

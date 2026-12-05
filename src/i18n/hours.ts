@@ -11,7 +11,8 @@ export const pt = {
   chartLabel: (span: string) => `Horas jogadas ${span}`,
 
   // Hours played
-  statsTitle: "Horas jogadas",
+  hoursTitle: "Horas",
+  hoursTitleDim: "jogadas",
   statsHint: (since: string) => `Desde ${since}, só o tempo dentro de um jogo`,
   statsEmpty: "Nenhuma hora contada ainda. Conta o tempo de quem entra pelo Quackblox.",
   statsReset: "Zerar",
@@ -33,7 +34,8 @@ export const en: typeof pt = {
   chartLabel: (span) => `Hours played ${span}`,
 
   // Hours played
-  statsTitle: "Hours played",
+  hoursTitle: "Hours",
+  hoursTitleDim: "played",
   statsHint: (since) => `Since ${since}, only the time inside a game`,
   statsEmpty: "No hours counted yet. It counts the time of whoever joins through Quackblox.",
   statsReset: "Reset",

@@ -288,6 +288,11 @@
   font-weight: 650;
   font-size: 13px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-count-short {
+  display: none;
 }
 
 /* One pill per account with a window. Many of them shrink to the face, then scroll inside. */
@@ -392,6 +397,19 @@
   }
 
   .dock.crowded .dock-btn.danger .dock-label {
+    display: inline;
+  }
+}
+
+/* Narrower still, with three pills or more, the accounts' names were cut ("Pri...", "F..." at
+   720x520): the count gives its words up and shows the number beside its dot, its whole text in the
+   tooltip (Dock.tsx). 700px is where the busy fixture's three names start to cut with the words. */
+@container (max-width: 700px) {
+  .dock.crowded .dock-count-full {
+    display: none;
+  }
+
+  .dock.crowded .dock-count-short {
     display: inline;
   }
 }
