@@ -242,6 +242,11 @@ pub fn setup(app: &App) -> tauri::Result<()> {
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE);
         }
+        // tao's own visible flag too: it re-applies its flags on every maximize and restore, and
+        // with the flag still false (prepare's hidden start) it hid the window after each one
+        // (measured 05/12/26: maximize left it maximized but not visible). Already shown above
+        // without activation; the subclass adds SWP_NOACTIVATE to tao's ShowWindow.
+        let _ = w.show();
         // Far from every monitor, WebView2 takes the scale of the nearest one, which can differ
         // from the window's own (on a PC with a 150% monitor left of a 125% primary, the page laid
         // out at 817 css px in a 980 px window). Pinned to the window's scale instead.
