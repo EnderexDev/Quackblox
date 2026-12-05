@@ -49,26 +49,37 @@ function fail(msg) {
 }
 const log = (msg) => console.log(`[dev-install] ${msg}`);
 
+/** Why a child process failed: its spawn error, the signal that ended it, or its exit code. */
+const why = (r) => (r.error ? r.error.message : r.signal ? `ended by ${r.signal}` : `exit ${r.status}`);
+
 /** The exe names running now, lower case (tasklist, read only). */
 function running() {
-  const fake = process.env.DEV_INSTALL_PROCESSES;
-  const text =
-    fake !== undefined
-      ? fake
-      : execFileSync("tasklist", ["/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true })
-          .split(/\r?\n/)
-          .map((l) => l.split('","')[0].replace(/^"/, ""))
-          .join("\n");
+  let text = process.env.DEV_INSTALL_PROCESSES;
+  if (text === undefined) {
+    try {
+      text = execFileSync("tasklist", ["/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true })
+        .split(/\r?\n/)
+        .map((l) => l.split('","')[0].replace(/^"/, ""))
+        .join("\n");
+    } catch (e) {
+      fail(`could not read the running processes (tasklist): ${e.message}. Nothing was built or installed.`);
+    }
+  }
   return new Set(text.split(/[\r\n,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean));
 }
 
 /** Refuses while the Dev is open: the installer would close it by its exe name. */
-function refuseWhileRunning() {
-  if (running().has(EXE)) fail(`${PRODUCT} is running (${EXE}). Quit it from its tray icon first, then run this again. Nothing was built or installed.`);
+function refuseWhileRunning(built = false) {
+  if (!running().has(EXE)) return;
+  const done = built ? "The build is done but nothing was installed; run it again with --no-build to skip the build." : "Nothing was built or installed.";
+  fail(`${PRODUCT} is running (${EXE}). Quit it from its tray icon first, then run this again. ${done}`);
 }
 
 const version = JSON.parse(readFileSync(join(ROOT, "src-tauri", "tauri.conf.json"), "utf8")).version;
+// Made absolute here and handed to the build as such, so the build and the installer lookup agree
+// whatever folder each one runs from.
 const target = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(ROOT, "src-tauri", "target");
+if (process.env.CARGO_TARGET_DIR) process.env.CARGO_TARGET_DIR = target;
 const nsisDir = join(target, "release", "bundle", "nsis");
 const installer = join(nsisDir, `${PRODUCT}_${version}_x64-setup.exe`);
 const installDir = join(process.env.LOCALAPPDATA ?? "", PRODUCT);
@@ -76,7 +87,8 @@ const installDir = join(process.env.LOCALAPPDATA ?? "", PRODUCT);
 refuseWhileRunning();
 if (dryRun) {
   log(`dry run: ${EXE} is not running`);
-  log(`would build: npm run app:dev-build${process.env.CARGO_TARGET_DIR ? ` (CARGO_TARGET_DIR=${target})` : ""}`);
+  if (noBuild) log(`would not build (--no-build): the installer must already be there${existsSync(installer) ? "" : ", and it is not"}`);
+  else log(`would build: npm run app:dev-build${process.env.CARGO_TARGET_DIR ? ` (CARGO_TARGET_DIR=${target})` : ""}`);
   log(`would install, silently: ${installer}`);
   log(`into: ${installDir}`);
   process.exit(0);
@@ -85,7 +97,7 @@ if (dryRun) {
 if (!noBuild) {
   log("building Quackblox Dev (npm run app:dev-build)");
   const built = spawnSync("npm", ["run", "app:dev-build"], { cwd: ROOT, stdio: "inherit", shell: true });
-  if (built.status !== 0) fail(`the build failed (exit ${built.status}); nothing was installed`);
+  if (built.status !== 0) fail(`the build failed (${why(built)}); nothing was installed`);
 }
 if (!existsSync(installer)) {
   const found = existsSync(nsisDir) ? readdirSync(nsisDir).filter((f) => f.endsWith("-setup.exe")) : [];
@@ -94,10 +106,10 @@ if (!existsSync(installer)) {
 log(`installer: ${installer} (${Math.round(statSync(installer).size / 1024 / 1024)} MB)`);
 
 // The build takes minutes: the Dev may have been opened meanwhile.
-refuseWhileRunning();
+refuseWhileRunning(!noBuild);
 log("installing, silently");
 const installed = spawnSync(installer, ["/S"], { stdio: "inherit", windowsHide: true });
-if (installed.status !== 0) fail(`the installer exited with ${installed.status}`);
+if (installed.status !== 0) fail(`the installer failed (${why(installed)})`);
 const exe = join(installDir, EXE);
 if (!existsSync(exe)) fail(`the installer finished but ${exe} is not there`);
 log(`installed: ${exe}`);
