@@ -2,12 +2,14 @@
 // asks GitHub's latest release (its latest.json, see scripts/release.mjs) a moment after it
 // starts and every 6 hours, and the footer can ask any time. Updating hands over to the update
 // window (setup.rs), which downloads the version, checks its signature against the key in
-// tauri.conf.json, installs it and opens the new Quackblox. A dev build never asks.
+// tauri.conf.json, installs it and opens the new Quackblox. Quackblox Dev never asks, nor sets the
+// timer (variant.ts); a new Dev comes from npm run app:dev-install, and Rust refuses its update.
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { check } from "@tauri-apps/plugin-updater";
 import { notify, toast } from "./toast";
 import { t } from "./i18n";
+import { IS_DEV } from "./variant";
 
 export type UpdateState =
   | { kind: "idle" }
@@ -44,7 +46,7 @@ export function useUpdate(): UpdateState {
 
 /** Asks for a new version. `quiet`: the timer's check, which says nothing unless one is found. */
 export async function checkForUpdate(quiet = false) {
-  if (import.meta.env.DEV) return;
+  if (IS_DEV) return;
   if (state.kind === "checking" || state.kind === "starting") return;
   set({ kind: "checking" });
   try {
@@ -84,6 +86,7 @@ export async function installUpdate() {
 
 /** The first check a moment after start, then the timer. Called once by the main window. */
 export function startUpdateChecks() {
+  if (IS_DEV) return;
   setTimeout(() => checkForUpdate(true), FIRST_CHECK_MS);
   setInterval(() => checkForUpdate(true), EVERY_MS);
 }

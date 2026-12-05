@@ -219,6 +219,12 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 22%, transparent);
 }
 
+/* Quackblox Dev, the multi left to the official app: a still, grey dot, neither on nor waiting. */
+.multi-pill.official .dot {
+  background: var(--muted);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--muted) 22%, transparent);
+}
+
 .multi-pill.wait .dot {
   background: var(--accent-2);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-2) 22%, transparent);

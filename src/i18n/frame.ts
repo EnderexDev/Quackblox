@@ -11,6 +11,9 @@ export const pt = {
   multiStuck: "Não consegui fechar o que trava o multi",
   multiBlocked: "Um Roblox aberto está travando o multi",
   closeNow: "Fechar agora",
+  // Quackblox Dev leaves the lock to the official app (multi.rs): its pill says so, with no button.
+  multiOfficial: "Multi fica com o Quackblox oficial",
+  multiOfficialTitle: "Esta é a versão Dev: quem liga o multi é o Quackblox oficial. Com ele aberto, cada Roblox abre ao lado dos outros; com ele fechado, não tem multi",
 
   // Open clients (the line on each card, the windows bar)
   gridTitle: "Põe todas as janelas do Roblox lado a lado, no monitor da principal",
@@ -60,6 +63,8 @@ export const en: typeof pt = {
   multiStuck: "Couldn't close what is blocking the multi",
   multiBlocked: "An open Roblox is blocking the multi",
   closeNow: "Close now",
+  multiOfficial: "Multi stays with official Quackblox",
+  multiOfficialTitle: "This is the Dev version: the official Quackblox turns the multi on. With it open, every Roblox opens next to the others; with it closed, there is no multi",
 
   // Open clients (the line on each card, the windows bar)
   gridTitle: "Puts every Roblox window side by side, on the main one's monitor",

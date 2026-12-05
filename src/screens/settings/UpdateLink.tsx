@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { APP_NAME } from "../../components/Logo";
+import { APP_NAME, IS_DEV } from "../../components/Logo";
 import { useT } from "../../i18n";
 import { checkForUpdate, installUpdate, useUpdate } from "../../update";
 
 /** The About card: the version as a big thin number, and the update: ask for one, or install the
- *  one found (the main action then, in the accent). */
+ *  one found (the main action then, in the accent). Quackblox Dev shows only its version: it never
+ *  updates itself (update.ts), so the button would do nothing. */
 export function UpdateLink() {
   const t = useT();
   const u = useUpdate();
@@ -24,7 +25,7 @@ export function UpdateLink() {
           <span className="kit-stat-label">{APP_NAME}</span>
           <span className="kit-stat-value">{version}</span>
         </div>
-        {found ? (
+        {IS_DEV ? null : found ? (
           <button className="pill-btn small update-link available" disabled={u.kind === "starting"} onClick={installUpdate}>
             {u.kind === "starting" ? t.updateStarting : t.updateTo(u.version)}
           </button>

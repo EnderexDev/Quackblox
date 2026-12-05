@@ -9,10 +9,15 @@
 //   window.__fixture.world     the scenario's data as it stands now
 //   window.__fixture.win       what the window's own buttons asked (maximized, minimized, close, drags)
 //   window.__fixture.ready     true once the app drew its first frame
+//
+// Quackblox Dev: tools/ui-shot.mjs --variant dev sets window.__QUACKBLOX_VARIANT__ before the page
+// loads, as Rust does (variant.ts). The fixtures then play a Dev without QUACKBLOX_LOCK: the multi
+// is the official app's (multi_status byOfficial, active false) and nothing closes a Roblox.
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { Account, Clients, Game, Lists, Plan, Settings } from "../api";
 import { checkForUpdate } from "../update";
+import { IS_DEV } from "../variant";
 import pkg from "../../package.json";
 import { frame } from "./art";
 import { SCENARIOS, type World } from "./scenarios";
@@ -24,6 +29,9 @@ const name = new URLSearchParams(location.search).get("fixture") ?? "busy";
 const make = SCENARIOS[name];
 if (!make) throw new Error(`no fixture scenario "${name}"; there are: ${Object.keys(SCENARIOS).join(", ")}`);
 const world: World = make();
+/** A Dev leaves the lock to the official app: its multi is never its own. */
+const byOfficial = IS_DEV;
+if (byOfficial) world.multi = { active: false, stuck: false, closed: 0 };
 
 // What the app keeps in localStorage, set on every load: one origin serves every scenario.
 localStorage.clear();
@@ -80,7 +88,11 @@ const COMMANDS: Record<string, (a: Args) => unknown> = {
   "plugin:updater|check": () =>
     world.update ? { rid: 1, currentVersion: pkg.version, version: world.update, date: null, body: "Fixture", rawJson: {} } : null,
   "plugin:resources|close": () => null,
-  update_in_window: never,
+  // Rust refuses it in a Dev.
+  update_in_window: () => {
+    if (IS_DEV) throw "update_in_window in a Dev (fixture)";
+    return never();
+  },
 
   // The window's own buttons and drag area (WindowControls.tsx): the state they leave, in
   // window.__fixture.win; a maximize tells the page as Tauri does, by a resize.
@@ -105,8 +117,10 @@ const COMMANDS: Record<string, (a: Args) => unknown> = {
   },
 
   // The multi and the settings.
-  multi_status: () => ({ ...world.multi }),
+  multi_status: () => ({ ...world.multi, byOfficial }),
   multi_close_now: () => {
+    // The Dev's Rust side never closes a Roblox; its window offers no button for it.
+    if (byOfficial) throw "multi_close_now in a Dev (fixture)";
     world.multi = { active: true, stuck: false, closed: 1 };
     world.clients.others = 0;
     setTimeout(() => {
