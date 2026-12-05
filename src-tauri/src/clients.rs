@@ -1538,10 +1538,8 @@ pub fn grid(app: &AppHandle) -> Result<usize, String> {
 
 /// An hour, for the restarts. QUACKBLOX_HOUR_SECS shortens it for tests, Dev builds only.
 fn hour_secs() -> u64 {
-    if cfg!(debug_assertions) {
-        if let Some(s) = std::env::var("QUACKBLOX_HOUR_SECS").ok().and_then(|s| s.parse().ok()) {
-            return s;
-        }
+    if let Some(s) = crate::variant::test_var("QUACKBLOX_HOUR_SECS").and_then(|s| s.to_str()?.parse().ok()) {
+        return s;
     }
     3600
 }

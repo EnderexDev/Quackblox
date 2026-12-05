@@ -22,14 +22,17 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 pub const LABEL: &str = "setup";
 /// The end of Quackblox-Setup.exe: the installer's length (u64, little endian), then this.
 const MAGIC: &[u8; 8] = b"QBSETUP1";
-const NAME: &str = "Quackblox";
+/// The install folder, its registry key and the desktop shortcut: "Quackblox" in the official.
+const NAME: &str = crate::variant::CURRENT.app_name();
 /// The NSIS script's binary (the crate's name).
 const BINARY: &str = "quackblox.exe";
 const UPDATE_ARG: &str = "--quackblox-update";
+/// The temp names, each the Dev's own (variant.rs): the official's clean_up sweeps its prefixes.
+const TEMP: crate::variant::Temp = crate::variant::CURRENT.temp();
 /// The temp copy that runs an update: this, a random id, ".exe".
-const UPDATER_PREFIX: &str = "Quackblox-Updater-";
+const UPDATER_PREFIX: &str = TEMP.updater;
 /// The temp copy that keeps the multi's lock with Quackblox closed: this, a random id, ".exe".
-const HOLDER_PREFIX: &str = "Quackblox-Holder-";
+const HOLDER_PREFIX: &str = TEMP.holder;
 
 pub enum Mode {
     /// Quackblox-Setup.exe: the installer starts this many bytes from the end of the exe.
@@ -65,7 +68,14 @@ pub fn mode() -> Option<Mode> {
 pub fn run(mut context: tauri::Context<tauri::Wry>, mode: Mode) {
     // One installer or update window at a time: a second would share its WebView2 folder and
     // could run a second NSIS. The handle lives as long as this process.
-    let _one = unsafe { windows::Win32::System::Threading::CreateMutexW(None, true, windows::core::w!("StarX_Quackblox_Setup")) };
+    const SETUP: &[u16; crate::variant::WIDE] = &crate::variant::wide(crate::variant::CURRENT.names().setup);
+    // A Dev never updates itself (variant.rs): its update window does not open.
+    if let Mode::Update { .. } = mode {
+        if !crate::variant::CURRENT.updates() {
+            return;
+        }
+    }
+    let _one = unsafe { windows::Win32::System::Threading::CreateMutexW(None, true, windows::core::PCWSTR(SETUP.as_ptr())) };
     if unsafe { windows::Win32::Foundation::GetLastError() } == windows::Win32::Foundation::ERROR_ALREADY_EXISTS {
         return;
     }
@@ -76,6 +86,7 @@ pub fn run(mut context: tauri::Context<tauri::Wry>, mode: Mode) {
     }
     context.config_mut().app.windows.clear();
     tauri::Builder::default()
+        .plugin(crate::variant::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(mode)
@@ -83,7 +94,7 @@ pub fn run(mut context: tauri::Context<tauri::Wry>, mode: Mode) {
             // The language the app was left in (settings.rs), for this window's texts.
             crate::settings::load(app.handle());
             // Its own WebView2 data: the install may run while Quackblox is open.
-            let data = std::env::temp_dir().join("Quackblox-Setup-WebView");
+            let data = std::env::temp_dir().join(TEMP.setup_webview);
             WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
                 .title(NAME)
                 .inner_size(560.0, 440.0)
@@ -197,7 +208,7 @@ async fn setup_install(app: AppHandle, dir: String, desktop: bool) -> Result<(),
     let busy = Busy::claim()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         // A name nobody can guess ahead, so no one holds the file open before it is written.
-        let installer = std::env::temp_dir().join(format!("Quackblox-Install-{}.exe", uuid::Uuid::new_v4()));
+        let installer = std::env::temp_dir().join(format!("{}{}.exe", TEMP.install, uuid::Uuid::new_v4()));
         let bytes = extract(offset, len)?;
         install_from(&installer, &bytes, &[], Path::new(&dir))?;
         // Silent NSIS always makes the desktop shortcut (/NS would skip the Start menu's too).
@@ -366,6 +377,9 @@ async fn setup_update(app: AppHandle, progress: Channel<Progress>) -> Result<(),
         Mode::Update { dir } => dir.clone(),
         Mode::Install { .. } => return Err(tr!("isto não é uma atualização", "this is not an update")),
     };
+    if !crate::variant::CURRENT.updates() {
+        return Err(tr!("o Quackblox Dev não se atualiza", "Quackblox Dev does not update itself"));
+    }
     // From the check on: a second click waits for this one instead of starting another.
     let busy = Busy::claim()?;
     let update = app
@@ -395,7 +409,7 @@ async fn setup_update(app: AppHandle, progress: Channel<Progress>) -> Result<(),
         .map_err(|e| e.to_string())?;
     let _ = progress.send(Progress::Installing);
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let installer = std::env::temp_dir().join(format!("Quackblox-Update-{}.exe", uuid::Uuid::new_v4()));
+        let installer = std::env::temp_dir().join(format!("{}{}.exe", TEMP.update, uuid::Uuid::new_v4()));
         install_from(&installer, &bytes, &["/UPDATE", "/R"], &dir)?;
         // NSIS opened the new Quackblox: this window leaves once it waits for the lock.
         crate::multi::hand_over();
@@ -412,6 +426,10 @@ async fn setup_update(app: AppHandle, progress: Channel<Progress>) -> Result<(),
 /// copy waits for the multi's lock (the Roblox clients close when it is left free, multi.rs).
 #[tauri::command]
 pub async fn update_in_window(app: AppHandle) -> Result<(), String> {
+    // Before anything is copied: a Dev would run the official's installer over itself.
+    if !crate::variant::CURRENT.updates() {
+        return Err(tr!("o Quackblox Dev não se atualiza", "Quackblox Dev does not update itself"));
+    }
     let bridge = crate::multi::before_update();
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or_else(|| tr!("sem pasta de instalação", "no install folder"))?.to_path_buf();
@@ -461,8 +479,10 @@ pub fn clean_up() {
             // Also the NSIS copies an install or update killed midway left behind.
             // A holder still running is in use and stays: the minute's sweep or a later start
             // gets it.
-            let ours = [UPDATER_PREFIX, HOLDER_PREFIX, "Quackblox-Install-", "Quackblox-Update-"].iter().any(|p| name.starts_with(p));
-            if (ours && name.ends_with(".exe")) || name == "Quackblox-Updater.exe" {
+            // A Dev sweeps only its own prefixes.
+            let ours = TEMP.prefixes().iter().any(|p| name.starts_with(p));
+            let old_fixed = crate::variant::CURRENT == crate::variant::Variant::Official && name == "Quackblox-Updater.exe";
+            if (ours && name.ends_with(".exe")) || old_fixed {
                 let _ = std::fs::remove_file(e.path());
             }
         }

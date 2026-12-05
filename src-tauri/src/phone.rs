@@ -29,7 +29,7 @@ use crate::capture::{self, Shot};
 use crate::clients::{Clients, State};
 
 /// The installed app's port; the Dev's is the next one, so both can be on at once.
-const PORT: u16 = if cfg!(debug_assertions) { 38251 } else { 38250 };
+const PORT: u16 = crate::variant::CURRENT.phone_port();
 const PAGE: &str = include_str!("phone.html");
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 /// Connections handled at once; more wait in the system's queue.
