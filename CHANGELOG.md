@@ -7,6 +7,8 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-05
+
 ### Added
 - A new layout: the window is split into five screens on a rail of icons (Play, Groups and profiles, Watch, Hours, Settings) instead of one long page, with loose rounded panels and the same colours as before.
 - Quackblox draws its own title bar: the top bar moves the window (a double click maximizes it), and minimize, maximize and close are its own buttons. Close still keeps Quackblox in the tray.
@@ -381,7 +383,8 @@ Quackblox stops being a C# tray unlocker and becomes a Tauri app with saved acco
 - **tests:** scripts for the Roblox presence of accounts and for two plays a given gap apart, used to check two different accounts in the same game at once (2 new clients at 3 s and at 10 s).
 - **project:** renamed to Quackblox, with a `build.ps1` for the C# builds before the rewrite, and the Notion structure ids added.
 
-[Unreleased]: https://github.com/EnderexDev/Quackblox/compare/v0.8.12...HEAD
+[Unreleased]: https://github.com/EnderexDev/Quackblox/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/EnderexDev/Quackblox/compare/v0.8.12...v1.0.0
 [0.8.12]: https://github.com/EnderexDev/Quackblox/compare/v0.8.11...v0.8.12
 [0.8.11]: https://github.com/EnderexDev/Quackblox/compare/v0.8.10...v0.8.11
 [0.8.10]: https://github.com/EnderexDev/Quackblox/compare/v0.8.9...v0.8.10
