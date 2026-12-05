@@ -95,12 +95,24 @@ fn path_of(pid: u32) -> Option<String> {
     ok.then(|| String::from_utf16_lossy(&buf[..len as usize]))
 }
 
+/// A path in its long form, with links resolved: %TEMP% can come as 8.3 short names
+/// (C:\Users\BRUNOS~1\...) while a process's image path is long. The path as given when it
+/// cannot be resolved (gone, no access).
+fn long(path: &str) -> String {
+    let Ok(full) = std::fs::canonicalize(path) else { return path.to_string() };
+    let full = full.display().to_string();
+    if let Some(unc) = full.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{unc}");
+    }
+    full.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(full)
+}
+
 /// One read of the process list; None when the list could not be read.
 fn running() -> Option<bool> {
     let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;
     let own = std::process::id();
-    let dir = official_dir();
-    let temp = std::env::temp_dir().display().to_string();
+    let dir = official_dir().map(|d| long(&d));
+    let temp = long(&std::env::temp_dir().display().to_string());
     let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
     let mut more = unsafe { Process32FirstW(snap, &mut e) }.is_ok();
     // The first entry not read at all: the list is unknown, not empty.
@@ -110,7 +122,7 @@ fn running() -> Option<bool> {
         let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
         let image = String::from_utf16_lossy(&e.szExeFile[..len]);
         if candidate(&image) {
-            let path = path_of(e.th32ProcessID);
+            let path = path_of(e.th32ProcessID).map(|p| long(&p));
             found = is_official(&image, path.as_deref(), e.th32ProcessID, own, dir.as_deref(), Some(&temp));
         }
         more = unsafe { Process32NextW(snap, &mut e) }.is_ok();
@@ -152,6 +164,32 @@ mod tests {
     #[ignore]
     fn official_running_now() {
         println!("official dir {:?}, official running {:?}", super::official_dir(), super::running());
+    }
+
+    /// The long form of this user's temp folder (no \\?\ prefix, still a folder), and its 8.3 short
+    /// form, when Windows has one, back to the same long path. A path that cannot be resolved
+    /// comes back as given.
+    #[test]
+    fn long_paths() {
+        let temp = super::long(&std::env::temp_dir().display().to_string());
+        assert!(!temp.starts_with(r"\\?\") && std::path::Path::new(&temp).is_dir(), "{temp}");
+        // A folder whose name is past 8.3 has a short name on a volume that keeps them.
+        let folder = std::env::var("ProgramFiles").unwrap();
+        let short = short_name(&folder);
+        println!("short form of {folder}: {short:?}");
+        if let Some(short) = short {
+            assert_eq!(super::long(&short).to_lowercase(), super::long(&folder).to_lowercase(), "{short}");
+            assert_eq!(super::long(&short).to_lowercase(), folder.to_lowercase());
+        }
+        assert_eq!(super::long(r"Z:\no\such\folder"), r"Z:\no\such\folder");
+    }
+
+    /// The 8.3 name Windows keeps for a folder, when the volume keeps one.
+    fn short_name(path: &str) -> Option<String> {
+        let script = format!("(New-Object -ComObject Scripting.FileSystemObject).GetFolder('{}').ShortPath", path.replace('\'', "''"));
+        let out = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).output().ok()?;
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (!s.is_empty() && s.contains('~')).then_some(s)
     }
 
     #[test]
