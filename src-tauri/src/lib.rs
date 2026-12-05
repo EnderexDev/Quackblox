@@ -22,6 +22,7 @@ mod hotkeys;
 mod launch;
 mod logs;
 mod multi;
+mod official;
 mod organize;
 mod phone;
 mod rig;

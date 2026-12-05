@@ -24,6 +24,9 @@ pub enum Variant {
 /// The official app's identifier (tauri.conf.json).
 pub const OFFICIAL_IDENTIFIER: &str = "dev.enderex.quackblox";
 
+/// The official app's exe in its install folder (the crate's name, NSIS's main binary).
+pub const OFFICIAL_EXE: &str = "quackblox.exe";
+
 /// The identifier this build was compiled with (build.rs).
 pub const IDENTIFIER: &str = env!("QUACKBLOX_IDENTIFIER");
 

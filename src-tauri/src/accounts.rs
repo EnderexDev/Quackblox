@@ -699,5 +699,5 @@ pub async fn play(app: AppHandle, account: String, game: String) -> Result<Playe
             eprintln!("accounts: last played not saved: {e}");
         }
     }
-    Ok(Played { multi: multi::active() })
+    Ok(Played { multi: multi::launches_work() })
 }

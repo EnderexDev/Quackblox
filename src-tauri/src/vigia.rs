@@ -228,7 +228,7 @@ fn on(app: &AppHandle, f: &Fall) -> bool {
 async fn open(app: &AppHandle, f: &Fall, pid: &mut Option<u32>, still: &(dyn Fn() -> bool + Sync)) -> Result<(), String> {
     let stopped = || tr!("parei", "stopped");
     // With the multi off, a new client closes the ones open (Roblox's own lock).
-    if !crate::multi::active() {
+    if !crate::multi::launches_work() {
         return Err(tr!("o multi está desligado", "the multi is off"));
     }
     // The Roblox app's login turns into whoever played last: the account that dropped goes back

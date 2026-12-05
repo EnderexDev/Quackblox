@@ -25,9 +25,21 @@ fn lock_name() -> Option<PCWSTR> {
     name.as_ref().map(|n| PCWSTR(n.as_ptr()))
 }
 
-/// True while Quackblox owns the lock.
+/// True while Quackblox owns the lock. Always false in a Dev without a test lock: only `start`'s
+/// thread sets it, and that thread exists only with a lock.
 pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
+}
+
+/// Whether launches open beside the clients already open: this process owns the lock, or it is a
+/// Dev that leaves the multi to the official Quackblox and the official is running.
+fn launches(active: bool, by_official: bool, official_open: bool) -> bool {
+    active || (by_official && official_open)
+}
+
+/// "Multi launches work": what the window, the phone and the launch gates read.
+pub fn launches_work() -> bool {
+    launches(active(), crate::variant::by_official(), crate::official::open())
 }
 
 /// Takes the lock on a thread of its own, which keeps it for the life of the app (a mutex
@@ -35,6 +47,10 @@ pub fn active() -> bool {
 /// retries every 2 s; the window hears "multi" each time the state changes.
 pub fn start(app: AppHandle) {
     if lock_name().is_none() {
+        // A Dev without a test lock: the multi is the official's, watched by its processes.
+        if crate::variant::by_official() {
+            crate::official::watch(app);
+        }
         return;
     }
     std::thread::spawn(move || {
@@ -367,7 +383,7 @@ pub struct Status {
 
 #[tauri::command]
 pub fn multi_status() -> Status {
-    Status { active: active(), stuck: STUCK.load(Ordering::Relaxed), closed: CLOSED.load(Ordering::Relaxed), by_official: crate::variant::by_official() }
+    Status { active: launches_work(), stuck: STUCK.load(Ordering::Relaxed), closed: CLOSED.load(Ordering::Relaxed), by_official: crate::variant::by_official() }
 }
 
 /// The "Fechar agora" of the waiting pill: closes the Roblox in the multi's next pass.
@@ -384,6 +400,27 @@ mod tests {
     fn status_says_by_official() {
         let s = super::Status { active: false, stuck: false, closed: 0, by_official: true };
         assert_eq!(serde_json::to_value(&s).unwrap(), serde_json::json!({ "active": false, "stuck": false, "closed": 0, "byOfficial": true }));
+    }
+
+    #[test]
+    fn launches_rule() {
+        // The official and a Dev with a test lock: the lock decides.
+        assert!(super::launches(true, false, false));
+        assert!(!super::launches(false, false, true));
+        // A Dev that leaves it to the official: the official running decides.
+        assert!(super::launches(false, true, true));
+        assert!(!super::launches(false, true, false));
+    }
+
+    /// A test binary is a Dev with no test lock: it never owns the lock.
+    #[test]
+    fn a_dev_never_owns_the_lock() {
+        if std::env::var_os("QUACKBLOX_LOCK").is_none() {
+            assert!(super::lock_name().is_none());
+            assert!(crate::variant::by_official());
+            assert!(!super::active());
+            assert!(super::before_update().is_none());
+        }
     }
 
     /// A test binary is a Dev: its event names are never the official's.

@@ -21,14 +21,15 @@ fn read(path: &Path) -> serde_json::Value {
 fn identifier() -> String {
     println!("cargo:rerun-if-env-changed=TAURI_CONFIG");
     println!("cargo:rerun-if-changed=tauri.conf.json");
-    println!("cargo:rerun-if-changed=tauri.windows.conf.json");
     // Tauri also reads json5 and toml configs: none here, and one appearing must not go unseen.
     for other in ["tauri.conf.json5", "Tauri.toml", "tauri.windows.conf.json5", "Tauri.windows.toml"] {
         assert!(!Path::new(other).exists(), "quackblox build: {other} is not read by build.rs");
     }
     let mut id = identifier_in(&read(Path::new("tauri.conf.json")), "tauri.conf.json").expect("quackblox build: tauri.conf.json has no identifier");
     let platform = Path::new("tauri.windows.conf.json");
+    // Only when it exists, as tauri-build does: a missing file marks the crate dirty on every build.
     if platform.exists() {
+        println!("cargo:rerun-if-changed=tauri.windows.conf.json");
         if let Some(v) = identifier_in(&read(platform), "tauri.windows.conf.json") {
             id = v;
         }
