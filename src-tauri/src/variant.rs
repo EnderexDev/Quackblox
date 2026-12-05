@@ -188,10 +188,7 @@ impl Variant {
 
     /// The initialization script that runs before any page script in every window.
     pub fn init_script(self) -> String {
-        format!(
-            "Object.defineProperty(window, \"__QUACKBLOX_VARIANT__\", {{ value: \"{}\", writable: false, configurable: false }});",
-            self.front()
-        )
+        format!("window.__QUACKBLOX_VARIANT__ = \"{}\";", self.front())
     }
 }
 
@@ -361,14 +358,8 @@ mod tests {
 
     #[test]
     fn init_script_for_both() {
-        assert_eq!(
-            Variant::Official.init_script(),
-            r#"Object.defineProperty(window, "__QUACKBLOX_VARIANT__", { value: "official", writable: false, configurable: false });"#
-        );
-        assert_eq!(
-            Variant::Dev.init_script(),
-            r#"Object.defineProperty(window, "__QUACKBLOX_VARIANT__", { value: "dev", writable: false, configurable: false });"#
-        );
+        assert_eq!(Variant::Official.init_script(), r#"window.__QUACKBLOX_VARIANT__ = "official";"#);
+        assert_eq!(Variant::Dev.init_script(), r#"window.__QUACKBLOX_VARIANT__ = "dev";"#);
     }
 
     #[test]
