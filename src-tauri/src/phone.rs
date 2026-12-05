@@ -790,6 +790,16 @@ fn follow(app: &AppHandle, account: String, target: String) -> Result<String, St
     Ok(tr!("indo pro servidor...", "going to the server..."))
 }
 
+/// The page's line when launches do not work. A Dev that leaves the lock to the official Quackblox
+/// (`by_official`) has no multi of its own: it says so, as launch.rs and vigia.rs do.
+fn multi_off(by_official: bool) -> String {
+    if by_official {
+        tr!("o multi é do Quackblox oficial: abre ele pra jogar com várias contas", "the multi belongs to the official Quackblox: open it to play with several accounts")
+    } else {
+        tr!("o multi está desligado: só uma conta por vez", "the multi is off: one account at a time")
+    }
+}
+
 fn texts() -> serde_json::Value {
     json!({
         "title": "Quackblox",
@@ -828,7 +838,7 @@ fn texts() -> serde_json::Value {
         "saveHint": tr!("Segura a imagem pra salvar.", "Press and hold the picture to save it."),
         "pick": tr!("escolhe...", "pick..."),
         "lookOnly": tr!("Só olhar: nada daqui mexe na tela do PC.", "Look only: nothing here touches the PC's screen."),
-        "multiOff": tr!("o multi está desligado: só uma conta por vez", "the multi is off: one account at a time"),
+        "multiOff": multi_off(crate::variant::by_official()),
         "mute": tr!("Mudo", "Mute"),
         "closeWho": tr!("Fechar", "Close"),
         "closeAll": tr!("Fechar todas", "Close all"),
@@ -993,6 +1003,17 @@ mod tests {
         assert!(!same("abc", "abd"));
         assert!(!same("abc", "abcd"));
         assert!(!same("", "a"));
+    }
+
+    #[test]
+    fn multi_off_text() {
+        let pt = !crate::settings::english();
+        let today = if pt { "o multi está desligado: só uma conta por vez" } else { "the multi is off: one account at a time" };
+        assert_eq!(multi_off(false), today);
+        let official = if pt { "o multi é do Quackblox oficial: abre ele pra jogar com várias contas" } else { "the multi belongs to the official Quackblox: open it to play with several accounts" };
+        assert_eq!(multi_off(true), official);
+        // The official's own lock is never "by the official": it always gets today's text.
+        assert!(crate::variant::Variant::Official.lock(None).is_some());
     }
 
     #[test]
