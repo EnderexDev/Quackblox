@@ -122,6 +122,11 @@ function useAppState() {
   const [startup, setStartup] = useState(false);
   const [autoClose, setAutoClose] = useState(true);
   const [stuck, setStuck] = useState(false);
+  /** Quackblox Dev without a lock of its own: the multi is the official app's (multi.rs). */
+  const [byOfficial, setByOfficial] = useState(false);
+  // Read by the launch listener, set up once.
+  const byOfficialRef = useRef(false);
+  byOfficialRef.current = byOfficial;
   const [hotkeys, setHotkeys] = useState(true);
   const [vigia, setVigia] = useState<VigiaSettings>(NO_VIGIA);
   const [extras, setExtras] = useState<ExtrasSettings>(NO_EXTRAS);
@@ -220,6 +225,7 @@ function useAppState() {
     // Roblox closed before the window loaded still gets its notice.
     Promise.all(offs).then(() =>
       api.multiStatus().then((s) => {
+        setByOfficial(!!s.byOfficial);
         if (!heard) setMulti(s.active);
         // Only ever raises it: a "multi-stuck" heard meanwhile is never undone by an older read.
         setStuck((was) => was || s.stuck);
@@ -358,7 +364,12 @@ function useAppState() {
           clearWait();
           break;
         case "opened":
-          notify(s.multi ? tx.openingGame(s.game, s.name) : tx.openingWithoutMulti(s.name), s.multi ? "success" : "info");
+          // Without the multi the Roblox already open closes (Roblox's own lock). A Dev has the multi
+          // only while an official Quackblox runs, so its text says to open that one.
+          notify(
+            s.multi ? tx.openingGame(s.game, s.name) : byOfficialRef.current ? tx.openingWithoutMultiDev(s.name) : tx.openingWithoutMulti(s.name),
+            s.multi ? "success" : "info",
+          );
           if (s.account !== "app") loadAccounts();
           // The client takes a few seconds to show; the button stays busy meanwhile.
           setTimeout(() => markBusy(s.account, false), 4000);
@@ -679,7 +690,7 @@ function useAppState() {
 
   return {
     // The multi and the settings
-    multi, stuck, startup, changeStartup, autoClose, hotkeys, vigia, extras, savingSettings, saveSettings, changeLanguage,
+    multi, stuck, byOfficial, startup, changeStartup, autoClose, hotkeys, vigia, extras, savingSettings, saveSettings, changeLanguage,
     // Accounts
     accounts, appUser, appError, appSaved, avatars, nameOf: (key: string) => nameOf.current(key), loadAccounts, remove, moveUp, dragHandlers, dragId, people,
     // The game and the lists

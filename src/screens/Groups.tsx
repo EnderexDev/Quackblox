@@ -14,6 +14,7 @@ export function Groups() {
       sameServer={app.sameServer}
       running={app.playingAll}
       multi={app.multi}
+      byOfficial={app.byOfficial}
       onPlayGroup={app.playGroup}
       onRunProfile={app.runProfile}
       open={app.openKeys}

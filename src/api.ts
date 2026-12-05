@@ -89,7 +89,8 @@ export type Favorite = { id: string; name: string; game: Game };
 export type Lists = { groups: Group[]; profiles: Profile[]; schedule: Slot[]; favorites: Favorite[] };
 
 export const api = {
-  multiStatus: () => invoke<{ active: boolean; stuck: boolean; closed: number }>("multi_status"),
+  /** byOfficial: a Quackblox Dev that leaves the lock to the official app (active is then false). Missing from an older Rust side. */
+  multiStatus: () => invoke<{ active: boolean; stuck: boolean; closed: number; byOfficial?: boolean }>("multi_status"),
   closeRobloxNow: () => invoke<void>("multi_close_now"),
   settings: () => invoke<Settings>("settings_get"),
   setSettings: (settings: Settings) => invoke<Settings>("settings_set", { settings }),

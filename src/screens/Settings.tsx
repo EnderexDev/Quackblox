@@ -30,7 +30,10 @@ export function Settings() {
             </div>
             <div className="set-rows">
               <SwitchRow label={t.startWithWindows} hint={t.startWithWindowsHint} on={app.startup} onChange={app.changeStartup} />
-              <SwitchRow label={t.autoClose} hint={t.autoCloseTitle} on={app.autoClose} disabled={app.savingSettings} onChange={(v) => app.saveSettings({ autoClose: v })} />
+              {/* A Dev that leaves the multi to the official app never closes a Roblox: no switch for it. */}
+              {!app.byOfficial && (
+                <SwitchRow label={t.autoClose} hint={t.autoCloseTitle} on={app.autoClose} disabled={app.savingSettings} onChange={(v) => app.saveSettings({ autoClose: v })} />
+              )}
               <SwitchRow label={t.hotkeys} hint={t.hotkeysTitle} on={app.hotkeys} disabled={app.savingSettings} onChange={(v) => app.saveSettings({ hotkeys: v })} />
               <div className="set-row">
                 <span className="set-text">
@@ -39,7 +42,7 @@ export function Settings() {
                 <LanguageSwitch onChange={app.changeLanguage} />
               </div>
             </div>
-            <p className="set-note">{t.trayTitle}</p>
+            <p className="set-note">{app.byOfficial ? t.trayTitleDev : t.trayTitle}</p>
           </div>
           <TransferBlock />
         </div>

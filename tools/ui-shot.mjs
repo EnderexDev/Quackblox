@@ -16,6 +16,13 @@
 // One screen in one picture: shot busy 980 700 watch.png --screen watch
 //   node tools/ui-shot.mjs list                                         the scenarios
 //
+// --variant dev (any command) draws Quackblox Dev: it sets window.__QUACKBLOX_VARIANT__ before the
+// page loads, as the Rust side does (src/variant.ts), and the fixtures play a Dev that leaves the
+// multi to the official app, with an official Quackblox running (multi on through it);
+// --official closed draws the Dev with none running (multi off, "open the official one").
+// --variant official sets "official". Without it the global is absent and the page is the official
+// Quackblox, as before.
+//
 // Scenarios (src/fixtures/scenarios.ts): empty, busy, trouble; the installer page: setup, setup-over,
 // setup-error, setup-update, setup-installing, setup-update-error.
 //
@@ -93,6 +100,13 @@ function splitSteps(rest) {
       if (i + 1 >= rest.length) fail(`${a} needs a value`);
       steps.push([a.slice(2), rest[++i]]);
     } else if (a === "--screens") opts.screens = rest[++i].split(",").filter(Boolean);
+    else if (a === "--variant") {
+      opts.variant = rest[++i];
+      if (!["dev", "official"].includes(opts.variant)) fail("--variant is dev or official");
+    } else if (a === "--official") {
+      opts.official = rest[++i];
+      if (!["open", "closed"].includes(opts.official)) fail("--official is open or closed");
+    }
     else if (a.startsWith("--")) fail(`unknown option ${a}`);
     else pos.push(a);
   }
@@ -591,6 +605,15 @@ async function main() {
     log(`Edge processes of this run: ${[...started.edgePids].join(" ")}`);
     watchPage(cdp);
     await cdp.send("Page.enable");
+    if (opts.variant) {
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__QUACKBLOX_VARIANT__ = ${JSON.stringify(opts.variant)};` });
+      log(`variant: ${opts.variant}`);
+    }
+    if (opts.official) {
+      if (opts.variant !== "dev") fail("--official needs --variant dev");
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__QUACKBLOX_FIXTURE_OFFICIAL__ = ${JSON.stringify(opts.official)};` });
+      log(`official Quackblox: ${opts.official}`);
+    }
     await cdp.send("Runtime.enable");
     await cdp.send("Network.enable");
     // A headless page never has the focus: body.idle would pause the polls (main.tsx, App.tsx).

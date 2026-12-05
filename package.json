@@ -8,6 +8,8 @@
     "build": "tsc && vite build",
     "tauri": "tauri",
     "app:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "app:dev-build": "tauri build --config src-tauri/tauri.dev.conf.json --config src-tauri/tauri.dev-install.conf.json",
+    "app:dev-install": "node scripts/dev-install.mjs",
     "app:build": "tauri build",
     "setup:build": "node scripts/build-setup.mjs",
     "release": "node scripts/release.mjs",

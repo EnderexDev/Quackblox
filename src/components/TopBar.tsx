@@ -23,7 +23,7 @@ export function TopBar() {
           {app.moodText}
         </span>
       </div>
-      <MultiPill active={app.multi} autoClose={app.autoClose} stuck={app.stuck} />
+      <MultiPill active={app.multi} autoClose={app.autoClose} stuck={app.stuck} byOfficial={app.byOfficial} />
       <span className="topbar-grow" />
       <button className="kit-icon-btn palette-btn" onClick={app.openPalette} title={t.paletteButton} aria-label={t.paletteButton}>
         <CommandIcon size={16} />
