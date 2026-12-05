@@ -8,7 +8,7 @@
 //   --quackblox-update and closes. The copy downloads the update (its signature checked against
 //   tauri.conf.json's key), runs NSIS with /UPDATE /R, and NSIS opens the new Quackblox. From
 //   the temp folder, because NSIS overwrites the install folder, and by another name, because
-//   NSIS closes every quackblox.exe before it starts.
+//   NSIS closes the Quackblox running from the install folder before it starts.
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -452,8 +452,8 @@ pub async fn update_in_window(app: AppHandle) -> Result<(), String> {
 }
 
 /// Starts the copy that keeps the multi's lock with Quackblox closed (multi::run_holder). A copy
-/// in the temp folder, like the updater's: an update closes every quackblox.exe and writes over
-/// the install folder, and the holder may still be running then.
+/// in the temp folder, like the updater's: an update closes the Quackblox running from the
+/// install folder and writes over its exe, and the holder may still be running then.
 pub fn start_holder() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let copy = std::env::temp_dir().join(format!("{HOLDER_PREFIX}{}.exe", uuid::Uuid::new_v4()));

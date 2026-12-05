@@ -19,8 +19,11 @@
 //                the others because the official holds the lock; with it closed the Dev has no multi,
 //                and its window says so.
 //
-// The installer closes a running app by its exe name before it overwrites it; that is why the Dev's
-// exe is quackblox-dev.exe and not quackblox.exe. This script still refuses to install while
+// The installer closes the app running from its install folder (by the full path of the exe)
+// before it overwrites it, so the official's installer and the Dev's never close each other. The
+// Dev's exe has its own name, quackblox-dev.exe, so the two are told apart in the process list, in
+// shortcuts and by the Dev's own check for a running official (src-tauri/src/official.rs counts
+// quackblox.exe from the official's install folder). This script still refuses to install while
 // quackblox-dev.exe is running (quit the Dev from its tray first); it never ends a process.
 //
 //   npm run app:dev-install                 build, then install silently
@@ -68,7 +71,7 @@ function running() {
   return new Set(text.split(/[\r\n,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean));
 }
 
-/** Refuses while the Dev is open: the installer would close it by its exe name. */
+/** Refuses while the Dev is open: the installer would close it, running from the install folder. */
 function refuseWhileRunning(built = false) {
   if (!running().has(EXE)) return;
   const done = built ? "The build is done but nothing was installed; run it again with --no-build to skip the build." : "Nothing was built or installed.";
