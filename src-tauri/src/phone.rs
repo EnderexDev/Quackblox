@@ -29,7 +29,7 @@ use crate::capture::{self, Shot};
 use crate::clients::{Clients, State};
 
 /// The installed app's port; the Dev's is the next one, so both can be on at once.
-const PORT: u16 = if cfg!(debug_assertions) { 38251 } else { 38250 };
+const PORT: u16 = crate::variant::CURRENT.phone_port();
 const PAGE: &str = include_str!("phone.html");
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 /// Connections handled at once; more wait in the system's queue.
@@ -662,7 +662,7 @@ fn state(app: &AppHandle, since: u64) -> serde_json::Value {
         }
     }
     let open = live.len();
-    let header = if crate::multi::active() {
+    let header = if crate::multi::launches_work() {
         tr!("{open} Roblox aberto(s), multi ligado", "{open} Roblox open, multi on")
     } else {
         tr!("{open} Roblox aberto(s), multi desligado", "{open} Roblox open, multi off")
@@ -670,7 +670,7 @@ fn state(app: &AppHandle, since: u64) -> serde_json::Value {
     let notices: Vec<_> =
         NOTICES.lock().unwrap().iter().filter(|(id, ..)| *id > since).map(|(id, text, alarm)| json!({ "id": id, "text": text, "alarm": alarm })).collect();
     json!({
-        "multi": crate::multi::active(),
+        "multi": crate::multi::launches_work(),
         "text": format!("{header}\n{}", lines.join("\n")),
         "accounts": accounts,
         "groups": lists.groups.iter().map(|g| json!({ "id": g.id, "name": g.name, "count": g.accounts.len() })).collect::<Vec<_>>(),

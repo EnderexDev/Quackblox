@@ -37,10 +37,17 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
+        Settings::defaults(crate::variant::looks())
+    }
+}
+
+impl Settings {
+    /// A fresh file's settings. A Dev's hotkeys start off: the official's would be taken.
+    fn defaults(variant: crate::variant::Variant) -> Self {
         Settings {
             auto_close: true,
             language: "pt".into(),
-            hotkeys: true,
+            hotkeys: variant.hotkeys_default(),
             alert_windows: true,
             alert_discord: false,
             discord_webhook: String::new(),
@@ -135,4 +142,30 @@ pub fn settings_set(app: AppHandle, mut settings: Settings) -> Result<Settings, 
 #[tauri::command]
 pub fn rich_presence_available() -> bool {
     crate::discord::available()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Settings;
+    use crate::variant::Variant;
+
+    #[test]
+    fn hotkeys_default_per_variant() {
+        assert!(Settings::defaults(Variant::Official).hotkeys);
+        assert!(!Settings::defaults(Variant::Dev).hotkeys);
+        // An existing file keeps what it says.
+        let on: Settings = serde_json::from_str(r#"{"hotkeys": true}"#).unwrap();
+        assert!(on.hotkeys);
+        let off: Settings = serde_json::from_str(r#"{"hotkeys": false}"#).unwrap();
+        assert!(!off.hotkeys);
+    }
+
+    /// The rest of the official's defaults, as today.
+    #[test]
+    fn official_defaults_are_todays() {
+        let s = Settings::defaults(Variant::Official);
+        assert!(s.auto_close && s.hotkeys && s.alert_windows);
+        assert!(!s.alert_discord && !s.login_check && !s.phone && !s.rich_presence && !s.ram_reopen);
+        assert_eq!((s.language.as_str(), s.discord_webhook.as_str(), s.ram_limit_mb), ("pt", "", 0));
+    }
 }

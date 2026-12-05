@@ -11,38 +11,64 @@ use windows::Win32::System::Threading::{
     CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, ReleaseMutex, ResetEvent, SYNCHRONIZATION_SYNCHRONIZE, SetEvent,
     WaitForSingleObject,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::PCWSTR;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
-/// The lock Roblox looks for. A Dev build takes another name from QUACKBLOX_LOCK, to test the
-/// handovers while the installed Quackblox holds the real one.
-fn lock_name() -> PCWSTR {
-    static NAME: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
-    let name = NAME.get_or_init(|| {
-        let test = std::env::var("QUACKBLOX_LOCK").ok().filter(|_| cfg!(debug_assertions));
-        test.unwrap_or_else(|| "ROBLOX_singletonMutex".into()).encode_utf16().chain([0]).collect()
-    });
-    PCWSTR(name.as_ptr())
+/// The lock Roblox looks for (variant.rs). A Dev has none: the multi is the official
+/// Quackblox's, and nothing here touches its lock or events. A Dev given QUACKBLOX_LOCK runs the
+/// whole machinery on that name, to test the handovers while the installed Quackblox holds the
+/// real one.
+fn lock_name() -> Option<PCWSTR> {
+    static NAME: std::sync::OnceLock<Option<Vec<u16>>> = std::sync::OnceLock::new();
+    let name = NAME.get_or_init(|| crate::variant::lock().map(|n| n.encode_utf16().chain([0]).collect()));
+    name.as_ref().map(|n| PCWSTR(n.as_ptr()))
 }
 
-/// True while Quackblox owns the lock.
+/// True while Quackblox owns the lock. Always false in a Dev without a test lock: only `start`'s
+/// thread sets it, and that thread exists only with a lock.
 pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
+}
+
+/// Whether launches open beside the clients already open: this process owns the lock, or it is a
+/// Dev that leaves the multi to the official Quackblox and the official is running.
+fn launches(active: bool, by_official: bool, official_open: bool) -> bool {
+    active || (by_official && official_open)
+}
+
+/// "Multi launches work", as the window and the phone show it (the watcher's last read, no cost).
+pub fn launches_work() -> bool {
+    launches(active(), crate::variant::by_official(), crate::official::open())
+}
+
+/// The same, asked by a launch gate right before it opens a client: a Dev reads the process list
+/// now, since the official may have closed after the watcher's last read.
+pub fn launches_now() -> bool {
+    let by_official = crate::variant::by_official();
+    launches(active(), by_official, by_official && crate::official::open_now())
 }
 
 /// Takes the lock on a thread of its own, which keeps it for the life of the app (a mutex
 /// belongs to the thread that took it). While a Roblox opened before Quackblox holds it, it
 /// retries every 2 s; the window hears "multi" each time the state changes.
 pub fn start(app: AppHandle) {
+    if lock_name().is_none() {
+        // A Dev without a test lock: the multi is the official's, watched by its processes.
+        if crate::variant::by_official() {
+            crate::official::watch(app);
+        }
+        return;
+    }
     std::thread::spawn(move || {
+        let Some(lock) = lock_name() else { return };
         let mut first = true;
         // Passes that ended Roblox processes and still found the lock held: past 3, something
         // else holds it, and the automatic close stops instead of looping forever.
         let mut futile = 0;
         let mut open_errors = 0;
         loop {
-            let handle = unsafe { CreateMutexW(None, true, lock_name()) };
+            let handle = unsafe { CreateMutexW(None, true, lock) };
             // The lock could not even be opened: nothing says a Roblox holds it, so nothing is closed.
             if handle.is_err() {
                 // Counted apart from the closing passes, so a passing error never turns the
@@ -135,9 +161,14 @@ pub fn start(app: AppHandle) {
 // goes down the chain old app, update window, new app, each one waiting for it before the one
 // that holds it leaves: a wait that never stopped is served before the clients' 250 ms ones,
 // which start over each time (25 of 25 in the test of 05/11/26).
-const UPDATER_WAITING: PCWSTR = w!("StarX_Quackblox_UpdaterWaiting");
-const UPDATER_HOLDING: PCWSTR = w!("StarX_Quackblox_UpdaterHolding");
-const APP_WAITING: PCWSTR = w!("StarX_Quackblox_AppWaiting");
+// Each variant's own names (variant.rs): a Dev's never reach the official's.
+const NAMES: crate::variant::Names = crate::variant::CURRENT.names();
+const UPDATER_WAITING_W: &[u16; crate::variant::WIDE] = &crate::variant::wide(NAMES.updater_waiting);
+const UPDATER_HOLDING_W: &[u16; crate::variant::WIDE] = &crate::variant::wide(NAMES.updater_holding);
+const APP_WAITING_W: &[u16; crate::variant::WIDE] = &crate::variant::wide(NAMES.app_waiting);
+const UPDATER_WAITING: PCWSTR = PCWSTR::from_raw(UPDATER_WAITING_W.as_ptr());
+const UPDATER_HOLDING: PCWSTR = PCWSTR::from_raw(UPDATER_HOLDING_W.as_ptr());
+const APP_WAITING: PCWSTR = PCWSTR::from_raw(APP_WAITING_W.as_ptr());
 /// How long the one leaving waits past the other's signal, so the other's wait has started.
 const HANDOVER_GAP: Duration = Duration::from_millis(500);
 /// True in the update window once it holds the lock.
@@ -198,13 +229,17 @@ pub fn before_update() -> Option<impl FnOnce() + Send> {
 /// In the update window, first thing: when the app that started it holds the lock, waits for it
 /// on a thread of its own and keeps it until the window closes.
 pub fn bridge() {
+    if lock_name().is_none() {
+        return;
+    }
     let Ok(waiting) = (unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE | EVENT_MODIFY_STATE, false, UPDATER_WAITING) }).map(Event) else {
         return;
     };
     std::thread::spawn(move || {
         // The whole Event moves here, not only its handle.
         let waiting = waiting;
-        let Ok(lock) = (unsafe { CreateMutexW(None, false, lock_name()) }) else { return };
+        let Some(name) = lock_name() else { return };
+        let Ok(lock) = (unsafe { CreateMutexW(None, false, name) }) else { return };
         let _ = unsafe { SetEvent(waiting.0) };
         let r = unsafe { WaitForSingleObject(lock, INFINITE) };
         if r != WAIT_OBJECT_0 && r != WAIT_ABANDONED {
@@ -317,10 +352,10 @@ static CLOSED: AtomicUsize = AtomicUsize::new(0);
 /// Ends every Roblox player process (the window and the one left in the tray after closing it),
 /// and says how many ended.
 fn close_roblox() -> usize {
-    // The dev build would find the installed Quackblox holding the lock and close the Roblox
-    // windows it opened.
-    if cfg!(debug_assertions) {
-        eprintln!("multi: the dev build does not close Roblox");
+    // A Dev would find the official Quackblox holding the lock and close the Roblox windows it
+    // opened.
+    if !crate::variant::CURRENT.closes_roblox() {
+        eprintln!("multi: a Dev build does not close Roblox");
         return 0;
     }
     use std::os::windows::process::CommandExt;
@@ -349,15 +384,58 @@ pub struct Status {
     stuck: bool,
     /// Roblox processes the multi has ended since the app started.
     closed: usize,
+    /// A Dev that leaves the multi to the official Quackblox: `active` is false.
+    by_official: bool,
 }
 
 #[tauri::command]
 pub fn multi_status() -> Status {
-    Status { active: active(), stuck: STUCK.load(Ordering::Relaxed), closed: CLOSED.load(Ordering::Relaxed) }
+    Status { active: launches_work(), stuck: STUCK.load(Ordering::Relaxed), closed: CLOSED.load(Ordering::Relaxed), by_official: crate::variant::by_official() }
 }
 
 /// The "Fechar agora" of the waiting pill: closes the Roblox in the multi's next pass.
 #[tauri::command]
 pub fn multi_close_now() {
-    CLOSE_NOW.store(true, Ordering::Relaxed);
+    if crate::variant::CURRENT.closes_roblox() {
+        CLOSE_NOW.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn status_says_by_official() {
+        let s = super::Status { active: false, stuck: false, closed: 0, by_official: true };
+        assert_eq!(serde_json::to_value(&s).unwrap(), serde_json::json!({ "active": false, "stuck": false, "closed": 0, "byOfficial": true }));
+    }
+
+    #[test]
+    fn launches_rule() {
+        // The official and a Dev with a test lock: the lock decides.
+        assert!(super::launches(true, false, false));
+        assert!(!super::launches(false, false, true));
+        // A Dev that leaves it to the official: the official running decides.
+        assert!(super::launches(false, true, true));
+        assert!(!super::launches(false, true, false));
+    }
+
+    /// A test binary is a Dev with no test lock: it never owns the lock.
+    #[test]
+    fn a_dev_never_owns_the_lock() {
+        if std::env::var_os("QUACKBLOX_LOCK").is_none() {
+            assert!(super::lock_name().is_none());
+            assert!(crate::variant::by_official());
+            assert!(!super::active());
+            assert!(super::before_update().is_none());
+        }
+    }
+
+    /// A test binary is a Dev: its event names are never the official's.
+    #[test]
+    fn dev_event_names() {
+        let read = |p: windows::core::PCWSTR| unsafe { p.to_string() }.unwrap();
+        assert_eq!(read(super::UPDATER_WAITING), "StarX_QuackbloxDev_UpdaterWaiting");
+        assert_eq!(read(super::UPDATER_HOLDING), "StarX_QuackbloxDev_UpdaterHolding");
+        assert_eq!(read(super::APP_WAITING), "StarX_QuackbloxDev_AppWaiting");
+    }
 }

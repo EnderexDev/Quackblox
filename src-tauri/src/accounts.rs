@@ -621,7 +621,7 @@ impl Played {
 pub async fn play(app: AppHandle, account: String, game: String) -> Result<Played, String> {
     // Tests of the waits around a join, with no client opened. Dev builds only.
     // QUACKBLOX_RIG (rig.rs, tools/win-rig.mjs) goes further: the whole app inert, the window off screen.
-    if cfg!(debug_assertions) && std::env::var_os("QUACKBLOX_NO_LAUNCH").is_some() {
+    if crate::variant::test_var("QUACKBLOX_NO_LAUNCH").is_some() {
         eprintln!("accounts: play {account} blocked by QUACKBLOX_NO_LAUNCH");
         return Err("QUACKBLOX_NO_LAUNCH".into());
     }
@@ -699,5 +699,5 @@ pub async fn play(app: AppHandle, account: String, game: String) -> Result<Playe
             eprintln!("accounts: last played not saved: {e}");
         }
     }
-    Ok(Played { multi: multi::active() })
+    Ok(Played { multi: multi::launches_work() })
 }

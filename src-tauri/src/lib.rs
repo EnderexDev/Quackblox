@@ -22,6 +22,7 @@ mod hotkeys;
 mod launch;
 mod logs;
 mod multi;
+mod official;
 mod organize;
 mod phone;
 mod rig;
@@ -31,6 +32,7 @@ mod setup;
 mod site;
 mod stats;
 mod transfer;
+mod variant;
 mod vigia;
 mod win;
 
@@ -38,11 +40,16 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    // Before anything else, the holder included: the variant this code was built for must be the
+    // context's (variant.rs).
+    if !variant::check(&context.config().identifier) {
+        return;
+    }
     // The copy that keeps the multi's lock with Quackblox closed: no window, no Tauri.
     if multi::hold_mode() {
         return multi::run_holder();
     }
-    let mut context = tauri::generate_context!();
     // The test rig (rig.rs, tools/win-rig.mjs): its own identifier, nothing started.
     if !rig::prepare(&mut context) {
         return;
@@ -120,6 +127,8 @@ pub fn run() {
         settings::rich_presence_available,
     ]);
     builder
+        // window.__QUACKBLOX_VARIANT__ for the front, before any page script.
+        .plugin(variant::plugin())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         // The accounts file's save and open dialogs (transfer.rs), called from Rust only.

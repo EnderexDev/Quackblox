@@ -11,9 +11,9 @@ pub const MINIMIZED_ARG: &str = "--minimized";
 
 static QUITTING: AtomicBool = AtomicBool::new(false);
 
-/// `npm run app:dev` runs as "Quackblox Dev" (tauri.dev.conf.json): its own data, tray icon and
-/// Windows startup entry, so it runs beside the installed Quackblox without touching it.
-pub const APP_NAME: &str = if cfg!(debug_assertions) { "Quackblox Dev" } else { "Quackblox" };
+/// A Dev runs as "Quackblox Dev" (variant.rs): its own data, tray icon and Windows startup
+/// entry, so it runs beside the installed Quackblox without touching it.
+pub const APP_NAME: &str = crate::variant::CURRENT.app_name();
 
 pub struct TrayStartup(CheckMenuItem<tauri::Wry>);
 /// The menu's other items, renamed when the language changes.
