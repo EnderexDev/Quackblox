@@ -136,7 +136,7 @@ pub async fn run(app: &AppHandle, plan: Plan) -> Result<Summary, String> {
     if list.is_empty() {
         return Err(tr!("nenhuma dessas contas está salva", "none of those accounts is saved"));
     }
-    if list.len() > 1 && !crate::multi::launches_work() {
+    if list.len() > 1 && !crate::multi::launches_now() {
         if crate::variant::by_official() {
             return Err(tr!("o multi é do Quackblox oficial: abre ele pra jogar com várias contas", "the multi belongs to the official Quackblox: open it to play with several accounts"));
         }
@@ -291,7 +291,7 @@ pub fn same_game(game: &str) -> String {
 /// new client would close them).
 pub async fn reopen(app: &AppHandle, account: &str, game: &str, game_name: &str) -> Result<Summary, String> {
     let others = app.state::<Clients>().accounts_open().into_iter().any(|a| a != account);
-    if others && !crate::multi::launches_work() {
+    if others && !crate::multi::launches_now() {
         if crate::variant::by_official() {
             return Err(tr!("o multi é do Quackblox oficial: abre ele, senão abrir de novo fecharia as outras", "the multi belongs to the official Quackblox: open it, or opening again would close the others"));
         }

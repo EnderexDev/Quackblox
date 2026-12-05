@@ -37,10 +37,15 @@ fn launches(active: bool, by_official: bool, official_open: bool) -> bool {
     active || (by_official && official_open)
 }
 
-/// "Multi launches work": what the window, the phone and the launch gates read.
+/// "Multi launches work", as the window and the phone show it (the watcher's last read, no cost).
 pub fn launches_work() -> bool {
+    launches(active(), crate::variant::by_official(), crate::official::open())
+}
+
+/// The same, asked by a launch gate right before it opens a client: a Dev reads the process list
+/// now, since the official may have closed after the watcher's last read.
+pub fn launches_now() -> bool {
     let by_official = crate::variant::by_official();
-    // Read fresh, not the watcher's last read: the official may have closed since.
     launches(active(), by_official, by_official && crate::official::open_now())
 }
 
