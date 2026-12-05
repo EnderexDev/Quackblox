@@ -29,8 +29,10 @@ const name = new URLSearchParams(location.search).get("fixture") ?? "busy";
 const make = SCENARIOS[name];
 if (!make) throw new Error(`no fixture scenario "${name}"; there are: ${Object.keys(SCENARIOS).join(", ")}`);
 const world: World = make();
-/** A Dev leaves the lock to the official app: its multi is never its own. */
-const byOfficial = IS_DEV;
+/** A Dev leaves the lock to the official app: its multi is never its own. Only when the page was told
+ *  it is a Dev (ui-shot --variant dev): on Vite's dev server with no global, IS_DEV is true but the
+ *  fixtures keep each scenario's own multi, as before. */
+const byOfficial = IS_DEV && window.__QUACKBLOX_VARIANT__ !== undefined;
 if (byOfficial) world.multi = { active: false, stuck: false, closed: 0 };
 
 // What the app keeps in localStorage, set on every load: one origin serves every scenario.
