@@ -9,7 +9,7 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ### Added
 - A new layout: the window is split into five screens on a rail of icons (Play, Groups and profiles, Watch, Hours, Settings) instead of one long page, with loose rounded panels and the same colours as before.
-- Quackblox draws its own title bar: the top bar moves the window, and minimize, maximize and close are its own buttons. Close still keeps Quackblox in the tray. Tested without a real mouse; dragging and resizing by the edges should work the same as with the Windows frame.
+- Quackblox draws its own title bar: the top bar moves the window (a double click maximizes it), and minimize, maximize and close are its own buttons. Close still keeps Quackblox in the tray.
 - A bar at the bottom with the open Roblox windows, on every screen while one is open: one pill per account (a click brings its window forward) and Grid, Minimize others, Screens and Close all.
 - Two numbers on the Play screen: played today and how many Roblox are open.
 - The Hours screen shows today, this week and the day the count started as big numbers above the chart.
