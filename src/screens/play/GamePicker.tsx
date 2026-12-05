@@ -151,7 +151,7 @@ export function GamePicker({
       )}
       {game && browsing && !game.linkCode && <ServerBrowser game={game} onPick={onPick} />}
       {(favorites.length > 0 || recents.length > 0) && (
-        <ChipRow picked={game}>
+        <ChipRow picked={game} lead={favorites.length > 0}>
           {favorites.length > 0 && (
             <div className="recents" data-list="favorites">
               <span className="recents-label">{t.favorites}</span>
@@ -211,7 +211,7 @@ export function GameIcon({ game, size }: { game: Game; size: number }) {
  * name was whole is brought in: a pick moves the chips under a still pointer, and following every
  * chip it lands on would scroll the picked one away.
  */
-function ChipRow({ picked, children }: { picked: Game | null; children: React.ReactNode }) {
+function ChipRow({ picked, lead, children }: { picked: Game | null; lead: boolean; children: React.ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
   const [fade, setFade] = useState({ start: false, end: false });
   const measure = () => {
@@ -262,6 +262,13 @@ function ChipRow({ picked, children }: { picked: Game | null; children: React.Re
       measure();
     }
   }, [pickedKey]);
+  // The favorites load after the first render, and their chips can push the picked one past the
+  // right edge (at 720): brought back when the favorites block comes or goes, only if it is cut.
+  useLayoutEffect(() => {
+    const el = row.current;
+    const on = el?.querySelector(".recent.on");
+    if (el && on && on.getBoundingClientRect().right > el.getBoundingClientRect().right) reveal(on);
+  }, [lead]);
   return (
     <div
       ref={row}
