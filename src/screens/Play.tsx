@@ -65,7 +65,7 @@ export function Play() {
           <Toggle on={app.sameServer} onChange={app.toggleSameServer} />
           {t.sameServer}
         </label>
-        <button className="pill-btn play-all" disabled={!game || app.playable < 2 || app.playingAll || app.multi !== true} onClick={app.playAll} title={t.playAllTitle}>
+        <button className="pill-btn play-all" disabled={!game || app.playable < 2 || app.playingAll || app.multi !== true} onClick={app.playAll} title={app.byOfficial && app.multi === false ? t.multiOfficialOffTitle : t.playAllTitle}>
           <UsersIcon size={16} /> {t.playAll}
         </button>
       </div>

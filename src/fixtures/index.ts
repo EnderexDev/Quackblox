@@ -12,7 +12,10 @@
 //
 // Quackblox Dev: tools/ui-shot.mjs --variant dev sets window.__QUACKBLOX_VARIANT__ before the page
 // loads, as Rust does (variant.ts). The fixtures then play a Dev without QUACKBLOX_LOCK: the multi
-// is the official app's (multi_status byOfficial, active false) and nothing closes a Roblox.
+// is the official app's (multi_status byOfficial) and nothing closes a Roblox. Its multi is on while
+// an official Quackblox runs: ui-shot --official closed sets window.__QUACKBLOX_FIXTURE_OFFICIAL__
+// to "closed" for the other state, and window.__fixture.official(open) flips it as Rust's watcher
+// would, with the "multi" event.
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { Account, Clients, Game, Lists, Plan, Settings } from "../api";
@@ -29,11 +32,18 @@ const name = new URLSearchParams(location.search).get("fixture") ?? "busy";
 const make = SCENARIOS[name];
 if (!make) throw new Error(`no fixture scenario "${name}"; there are: ${Object.keys(SCENARIOS).join(", ")}`);
 const world: World = make();
-/** A Dev leaves the lock to the official app: its multi is never its own. Only when the page was told
- *  it is a Dev (ui-shot --variant dev): on Vite's dev server with no global, IS_DEV is true but the
- *  fixtures keep each scenario's own multi, as before. */
+/** A Dev leaves the lock to the official app: its multi is on only while an official Quackblox runs.
+ *  Only when the page was told it is a Dev (ui-shot --variant dev): on Vite's dev server with no
+ *  global, IS_DEV is true but the fixtures keep each scenario's own multi, as before. */
 const byOfficial = IS_DEV && window.__QUACKBLOX_VARIANT__ !== undefined;
-if (byOfficial) world.multi = { active: false, stuck: false, closed: 0 };
+const officialOpen = (window as unknown as { __QUACKBLOX_FIXTURE_OFFICIAL__?: string }).__QUACKBLOX_FIXTURE_OFFICIAL__ !== "closed";
+if (byOfficial) world.multi = { active: officialOpen, stuck: false, closed: 0 };
+/** The official Quackblox opened or closed, in a Dev: Rust's watcher tells the page by the "multi" event. */
+function official(open: boolean) {
+  if (!byOfficial) throw new Error("__fixture.official: not a Dev (ui-shot --variant dev)");
+  world.multi = { active: open, stuck: false, closed: 0 };
+  emit("multi", open);
+}
 
 // What the app keeps in localStorage, set on every load: one origin serves every scenario.
 localStorage.clear();
@@ -295,7 +305,7 @@ mockIPC((cmd, payload?: InvokeArgs) => {
   }
 });
 
-const fixture = { scenario: name, calls, unknown, emit, world, win, commands: Object.keys(COMMANDS), ready: false };
+const fixture = { scenario: name, calls, unknown, emit, official, world, win, commands: Object.keys(COMMANDS), ready: false };
 (window as unknown as { __fixture: typeof fixture }).__fixture = fixture;
 
 // Once the app drew: the steps a real Rust side would send by itself at start.

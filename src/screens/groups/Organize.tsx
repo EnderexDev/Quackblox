@@ -41,6 +41,8 @@ export function OrganizeBlock(p: {
   /** A run of several accounts is going (one at a time). */
   running: boolean;
   multi: boolean | null;
+  /** Quackblox Dev leaving the multi to the official app: a run greyed by the multi says why. */
+  byOfficial: boolean;
   onPlayGroup: (g: Group) => void;
   onRunProfile: (p: Profile) => void;
   /** The accounts with a Roblox open now. */
@@ -85,6 +87,8 @@ export function OrganizeBlock(p: {
   const saveSlot = (id: string, f: (s: Slot) => Slot) => save((l) => ({ schedule: l.schedule.map((s) => (s.id === id ? f(s) : s)) }));
   // More than one account needs the multi on (launch.rs).
   const canRun = (keys: string[]) => !p.running && (keys.length < 2 || p.multi === true);
+  /** In a Dev with no official Quackblox, a run of 2+ accounts is greyed by the multi: its title says so. */
+  const devWhy = (keys: string[]) => (p.byOfficial && p.multi === false && keys.length >= 2 ? t.multiOfficialOffTitle : null);
   /** How many of these accounts have a Roblox open now, for a card's live line. */
   const openOf = (keys: string[]) => keys.filter((k) => p.open.includes(k)).length;
   /** The times the schedule opens or closes a profile (its slots that are on). */
@@ -123,7 +127,7 @@ export function OrganizeBlock(p: {
               className="pill-btn small org-main"
               disabled={!p.game || !canRun(g.accounts)}
               onClick={() => p.onPlayGroup(g)}
-              title={p.game ? t.playGroupTitle(p.game.name) : t.pickGameFirst}
+              title={devWhy(g.accounts) ?? (p.game ? t.playGroupTitle(p.game.name) : t.pickGameFirst)}
             >
               <PlayIcon size={14} /> <span className="org-btn-text">{t.playGroup}</span>
             </button>
@@ -175,7 +179,7 @@ export function OrganizeBlock(p: {
                 </>
               }
             >
-              <button className="pill-btn small org-main" disabled={!canRun(pr.accounts)} onClick={() => p.onRunProfile(pr)} title={t.runProfileTitle}>
+              <button className="pill-btn small org-main" disabled={!canRun(pr.accounts)} onClick={() => p.onRunProfile(pr)} title={devWhy(pr.accounts) ?? t.runProfileTitle}>
                 <PlayIcon size={14} /> <span className="org-btn-text">{t.runProfile}</span>
               </button>
               <button className="pill-btn ghost small" disabled={!pr.accounts.some((k) => p.open.includes(k))} onClick={() => p.onClose(pr.accounts)} title={t.closeProfileTitle}>
