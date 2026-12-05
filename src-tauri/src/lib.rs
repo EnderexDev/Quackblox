@@ -128,7 +128,7 @@ pub fn run() {
     ]);
     builder
         // window.__QUACKBLOX_VARIANT__ for the front, before any page script.
-        .plugin(variant::plugin())
+        .plugin(variant::plugin(context.config().build.dev_url.as_ref()))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         // The accounts file's save and open dialogs (transfer.rs), called from Rust only.

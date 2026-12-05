@@ -384,7 +384,8 @@ pub struct Status {
     stuck: bool,
     /// Roblox processes the multi has ended since the app started.
     closed: usize,
-    /// A Dev that leaves the multi to the official Quackblox: `active` is false.
+    /// A Dev that leaves the multi to the official Quackblox. `active` means multi launches work
+    /// (`launches_work`): in such a Dev, whether an official Quackblox is running.
     by_official: bool,
 }
 

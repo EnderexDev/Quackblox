@@ -189,17 +189,31 @@ impl Variant {
         }
     }
 
-    /// The initialization script that runs before any page script in every window.
-    pub fn init_script(self) -> String {
-        format!("window.__QUACKBLOX_VARIANT__ = \"{}\";", self.front())
+    /// The initialization script that runs before any page script in every window. Tauri runs it
+    /// in every webview, the roblox.com ones (site.rs, the login window) included, so it sets the
+    /// global only on a page whose origin is one of `origins`, the app's own.
+    pub fn init_script(self, origins: &[String]) -> String {
+        let origins = serde_json::to_string(origins).expect("origins are strings");
+        format!("if ({origins}.includes(window.location.origin)) window.__QUACKBLOX_VARIANT__ = \"{}\";", self.front())
     }
+}
+
+/// The origins of the app's own pages: the embedded assets Tauri serves (http or https
+/// tauri.localhost on Windows, tauri://localhost elsewhere) and, in `tauri dev` (`dev`), the
+/// devUrl. A remote page (roblox.com) or about:blank has none of them.
+pub fn app_origins(dev_url: Option<&tauri::Url>, dev: bool) -> Vec<String> {
+    let mut origins: Vec<String> = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"].map(String::from).into();
+    if let Some(url) = dev_url.filter(|_| dev) {
+        origins.push(url.origin().ascii_serialization());
+    }
+    origins
 }
 
 /// The script every window gets: none in a test rig run, whose window takes its look from the
 /// page's build mode (import.meta.env.DEV), the plain rig the official's and `win-rig --dev` the
-/// Dev's; the variant's otherwise.
-pub fn init_script_for(variant: Variant, rig: bool) -> Option<String> {
-    (!rig).then(|| variant.init_script())
+/// Dev's; the variant's otherwise, on the app's own pages only.
+pub fn init_script_for(variant: Variant, rig: bool, origins: &[String]) -> Option<String> {
+    (!rig).then(|| variant.init_script(origins))
 }
 
 /// The variant the settings' defaults follow: the test rig (a Dev build) takes the official's,
@@ -239,11 +253,11 @@ pub fn check(context_identifier: &str) -> bool {
     false
 }
 
-/// A Tauri plugin that sets `window.__QUACKBLOX_VARIANT__` in every webview of the app (none in
-/// a rig run).
-pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+/// A Tauri plugin that sets `window.__QUACKBLOX_VARIANT__` in the app's own pages (none in a rig
+/// run, never on a remote page). `dev_url`: the context's build.devUrl.
+pub fn plugin<R: tauri::Runtime>(dev_url: Option<&tauri::Url>) -> tauri::plugin::TauriPlugin<R> {
     let builder = tauri::plugin::Builder::new("quackblox-variant");
-    match init_script_for(CURRENT, crate::rig::on()) {
+    match init_script_for(CURRENT, crate::rig::on(), &app_origins(dev_url, tauri::is_dev())) {
         Some(script) => builder.js_init_script(script).build(),
         None => builder.build(),
     }
@@ -373,12 +387,30 @@ mod tests {
 
     #[test]
     fn init_script_per_case() {
-        // Official and Dev: the variant's value.
-        assert_eq!(init_script_for(Variant::Official, false).as_deref(), Some(r#"window.__QUACKBLOX_VARIANT__ = "official";"#));
-        assert_eq!(init_script_for(Variant::Dev, false).as_deref(), Some(r#"window.__QUACKBLOX_VARIANT__ = "dev";"#));
+        let built = app_origins(None, false);
+        // Official and Dev: the variant's value, on the app's own origins only.
+        const GUARD: &str = r#"if (["http://tauri.localhost","https://tauri.localhost","tauri://localhost"].includes(window.location.origin)) "#;
+        assert_eq!(init_script_for(Variant::Official, false, &built), Some(format!(r#"{GUARD}window.__QUACKBLOX_VARIANT__ = "official";"#)));
+        assert_eq!(init_script_for(Variant::Dev, false, &built), Some(format!(r#"{GUARD}window.__QUACKBLOX_VARIANT__ = "dev";"#)));
         // A rig run (a Dev build, plain or win-rig --dev): no script, the page's build mode decides.
-        assert_eq!(init_script_for(Variant::Dev, true), None);
-        assert_eq!(init_script_for(Variant::Official, true), None);
+        assert_eq!(init_script_for(Variant::Dev, true, &built), None);
+        assert_eq!(init_script_for(Variant::Official, true, &built), None);
+    }
+
+    /// The global never reaches a remote page: roblox.com's windows (site.rs, the login) get the
+    /// same plugin script, and its guard leaves them alone.
+    #[test]
+    fn app_origins_only() {
+        let dev_url: tauri::Url = "http://localhost:1420".parse().unwrap();
+        let built = app_origins(Some(&dev_url), false);
+        assert_eq!(built, ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"]);
+        // `tauri dev` serves the page from the devUrl; a built app never does.
+        let dev = app_origins(Some(&dev_url), true);
+        assert_eq!(dev.last().map(String::as_str), Some("http://localhost:1420"));
+        assert_eq!(app_origins(None, true), built);
+        for remote in ["https://www.roblox.com", "https://roblox.com", "https://auth.roblox.com", "null", "about:blank", "http://tauri.localhost.roblox.com"] {
+            assert!(!dev.iter().any(|o| o == remote), "{remote}");
+        }
     }
 
     #[test]

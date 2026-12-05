@@ -86,7 +86,7 @@ pub fn run(mut context: tauri::Context<tauri::Wry>, mode: Mode) {
     }
     context.config_mut().app.windows.clear();
     tauri::Builder::default()
-        .plugin(crate::variant::plugin())
+        .plugin(crate::variant::plugin(context.config().build.dev_url.as_ref()))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(mode)

@@ -229,6 +229,9 @@ async fn open(app: &AppHandle, f: &Fall, pid: &mut Option<u32>, still: &(dyn Fn(
     let stopped = || tr!("parei", "stopped");
     // With the multi off, a new client closes the ones open (Roblox's own lock).
     if !crate::multi::launches_now() {
+        if crate::variant::by_official() {
+            return Err(tr!("o multi é do Quackblox oficial: abre ele pra reentrar", "the multi belongs to the official Quackblox: open it to rejoin"));
+        }
         return Err(tr!("o multi está desligado", "the multi is off"));
     }
     // The Roblox app's login turns into whoever played last: the account that dropped goes back
