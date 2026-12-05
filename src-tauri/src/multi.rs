@@ -39,7 +39,9 @@ fn launches(active: bool, by_official: bool, official_open: bool) -> bool {
 
 /// "Multi launches work": what the window, the phone and the launch gates read.
 pub fn launches_work() -> bool {
-    launches(active(), crate::variant::by_official(), crate::official::open())
+    let by_official = crate::variant::by_official();
+    // Read fresh, not the watcher's last read: the official may have closed since.
+    launches(active(), by_official, by_official && crate::official::open_now())
 }
 
 /// Takes the lock on a thread of its own, which keeps it for the life of the app (a mutex

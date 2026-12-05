@@ -15,11 +15,6 @@ use crate::variant::{OFFICIAL_EXE, Variant};
 
 static OPEN: AtomicBool = AtomicBool::new(false);
 
-/// True while the watcher last saw an official Quackblox process.
-pub fn open() -> bool {
-    OPEN.load(Ordering::Relaxed)
-}
-
 /// A path compared the way Windows does: no case (Unicode, so an accented folder matches too),
 /// either slash, no trailing slash.
 fn folder(p: &str) -> String {
@@ -131,6 +126,16 @@ fn running() -> Option<bool> {
     read.then_some(found)
 }
 
+/// Whether the official runs right now, read fresh (the watcher's flag can be 2 s old): what a
+/// launch gate asks. A list that could not be read is not proof, so false.
+pub fn open_now() -> bool {
+    let now = running();
+    if let Some(now) = now {
+        OPEN.store(now, Ordering::Relaxed);
+    }
+    now.unwrap_or(false)
+}
+
 /// The Dev's watcher: "multi" once at the first read and on each change, with whether the official
 /// runs. A read that failed keeps the last state and says nothing.
 pub fn watch(app: AppHandle) {
@@ -163,7 +168,7 @@ mod tests {
     #[test]
     #[ignore]
     fn official_running_now() {
-        println!("official dir {:?}, official running {:?}", super::official_dir(), super::running());
+        println!("official dir {:?}, official running {:?}, open now {}", super::official_dir(), super::running(), super::open_now());
     }
 
     /// The long form of this user's temp folder (no \\?\ prefix, still a folder), and its 8.3 short
