@@ -20,39 +20,54 @@ pub fn open() -> bool {
     OPEN.load(Ordering::Relaxed)
 }
 
-/// A folder path compared the way Windows does: no case, either slash, no trailing slash.
+/// A path compared the way Windows does: no case (Unicode, so an accented folder matches too),
+/// either slash, no trailing slash.
 fn folder(p: &str) -> String {
-    p.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase()
+    p.replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 
-fn starts_with_ci(s: &str, prefix: &str) -> bool {
-    s.len() >= prefix.len() && s.is_char_boundary(prefix.len()) && s[..prefix.len()].eq_ignore_ascii_case(prefix)
+/// The id of a temp copy: what Uuid::new_v4 prints (8-4-4-4-12 hex digits).
+fn is_uuid(s: &str) -> bool {
+    s.len() == 36 && s.char_indices().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_hexdigit() })
+}
+
+/// Splits `path` into its folder and file name, both compared as `folder` does.
+fn split(path: &str) -> Option<(String, String)> {
+    let path = folder(path);
+    let (parent, name) = path.rsplit_once('\\')?;
+    Some((parent.to_string(), name.to_string()))
 }
 
 /// Whether a process is an official Quackblox: `image` its exe's file name, `path` its full path
-/// when it could be read, `official_dir` the official's install folder. The official's
-/// quackblox.exe only from that folder (a debug Dev's exe has the same name elsewhere), or its
-/// temp copies that hold the lock while it is closed or updating. Never this process.
-pub fn is_official(image: &str, path: Option<&str>, pid: u32, own_pid: u32, official_dir: Option<&str>) -> bool {
+/// when it could be read, `official_dir` the official's install folder, `temp_dir` this user's
+/// temp folder (the official's too: same user). The official's quackblox.exe only from its folder
+/// (a debug Dev's exe has the same name elsewhere), or its temp copies that hold the lock while it
+/// is closed or updating: Quackblox-Holder- or Quackblox-Updater-, a uuid, ".exe", in the temp
+/// folder. Never this process. Anything not proven is not official.
+pub fn is_official(image: &str, path: Option<&str>, pid: u32, own_pid: u32, official_dir: Option<&str>, temp_dir: Option<&str>) -> bool {
     if pid == own_pid {
         return false;
     }
-    if image.eq_ignore_ascii_case(OFFICIAL_EXE) {
-        let (Some(path), Some(dir)) = (path, official_dir) else { return false };
-        let path = folder(path);
-        let Some((parent, name)) = path.rsplit_once('\\') else { return false };
-        return name.eq_ignore_ascii_case(OFFICIAL_EXE) && !dir.trim().is_empty() && parent == folder(dir);
+    let Some((parent, name)) = path.and_then(split) else { return false };
+    if !name.eq_ignore_ascii_case(image) {
+        return false;
+    }
+    if name == OFFICIAL_EXE {
+        return official_dir.is_some_and(|d| !d.trim().is_empty() && parent == folder(d));
     }
     let temp = Variant::Official.temp();
-    let copy = [temp.holder, temp.updater].iter().any(|p| starts_with_ci(image, p));
-    copy && image.len() > 4 && image.is_char_boundary(image.len() - 4) && image[image.len() - 4..].eq_ignore_ascii_case(".exe")
+    let copy = [temp.holder, temp.updater].iter().any(|p| {
+        let p = p.to_lowercase();
+        name.strip_prefix(&p).and_then(|rest| rest.strip_suffix(".exe")).is_some_and(is_uuid)
+    });
+    copy && temp_dir.is_some_and(|t| !t.trim().is_empty() && parent == folder(t))
 }
 
 /// The official's install folder: the one its installer wrote to the registry, or the default.
 fn official_dir() -> Option<String> {
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
-    let key = format!("Software\\enderex\\{}", Variant::Official.app_name());
+    let key = format!("Software\\enderex\\{}",Variant::Official.app_name());
     if let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(key) {
         if let Ok(dir) = k.get_value::<String, _>("") {
             if !dir.trim().is_empty() {
@@ -61,48 +76,61 @@ fn official_dir() -> Option<String> {
         }
     }
     let local = std::env::var("LOCALAPPDATA").ok()?;
-    Some(format!("{local}\\{}", Variant::Official.app_name()))
+    Some(format!("{local}\\{}",Variant::Official.app_name()))
+}
+
+/// The names worth a path: quackblox.exe and the official's temp copies.
+fn candidate(image: &str) -> bool {
+    let temp = Variant::Official.temp();
+    image.eq_ignore_ascii_case(OFFICIAL_EXE) || [temp.holder, temp.updater].iter().any(|p| image.to_lowercase().starts_with(&p.to_lowercase()))
 }
 
 fn path_of(pid: u32) -> Option<String> {
     let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
-    let mut buf = [0u16; 1024];
+    // The longest path Windows has (\\?\ paths), so a deep install folder is read too.
+    let mut buf = vec![0u16; 32768];
     let mut len = buf.len() as u32;
     let ok = unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len) }.is_ok();
     let _ = unsafe { CloseHandle(h) };
     ok.then(|| String::from_utf16_lossy(&buf[..len as usize]))
 }
 
-/// One read of the process list.
-fn running() -> bool {
-    let Ok(snap) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else { return false };
+/// One read of the process list; None when the list could not be read.
+fn running() -> Option<bool> {
+    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;
     let own = std::process::id();
     let dir = official_dir();
-    let mut found = false;
+    let temp = std::env::temp_dir().display().to_string();
     let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
     let mut more = unsafe { Process32FirstW(snap, &mut e) }.is_ok();
+    // The first entry not read at all: the list is unknown, not empty.
+    let read = more;
+    let mut found = false;
     while more && !found {
         let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
         let image = String::from_utf16_lossy(&e.szExeFile[..len]);
-        // The path is read only for a quackblox.exe, the one name that needs it.
-        let path = if image.eq_ignore_ascii_case(OFFICIAL_EXE) { path_of(e.th32ProcessID) } else { None };
-        found = is_official(&image, path.as_deref(), e.th32ProcessID, own, dir.as_deref());
+        if candidate(&image) {
+            let path = path_of(e.th32ProcessID);
+            found = is_official(&image, path.as_deref(), e.th32ProcessID, own, dir.as_deref(), Some(&temp));
+        }
         more = unsafe { Process32NextW(snap, &mut e) }.is_ok();
     }
     let _ = unsafe { CloseHandle(snap) };
-    found
+    read.then_some(found)
 }
 
-/// The Dev's watcher: "multi" once at start and on each change, with whether the official runs.
+/// The Dev's watcher: "multi" once at the first read and on each change, with whether the official
+/// runs. A read that failed keeps the last state and says nothing.
 pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
         let mut first = true;
         loop {
-            let now = running();
-            if OPEN.swap(now, Ordering::Relaxed) != now || first {
-                let _ = app.emit("multi", now);
+            if let Some(now) = running() {
+                if OPEN.swap(now, Ordering::Relaxed) != now || first {
+                    let _ = app.emit("multi", now);
+                }
+                first = false;
             }
-            first = false;
             std::thread::sleep(Duration::from_secs(2));
         }
     });
@@ -110,63 +138,76 @@ pub fn watch(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::is_official;
-
     const DIR: &str = r"C:\Users\Bruno\AppData\Local\Quackblox";
+    const TEMP: &str = r"C:\Users\Bruno\AppData\Local\Temp";
     const OWN: u32 = 100;
+    const ID: &str = "0b5e8f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+
+    fn is(image: &str, path: Option<&str>) -> bool {
+        super::is_official(image, path, 7, OWN, Some(DIR), Some(TEMP))
+    }
 
     /// This PC's process list, read only: `cargo test official_running_now -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn official_running_now() {
-        println!("official dir {:?}, official running {}", super::official_dir(), super::running());
+        println!("official dir {:?}, official running {:?}", super::official_dir(), super::running());
     }
 
     #[test]
     fn the_official_exe_by_its_folder() {
-        let p = Some(r"C:\Users\Bruno\AppData\Local\Quackblox\quackblox.exe");
-        assert!(is_official("quackblox.exe", p, 7, OWN, Some(DIR)));
+        assert!(is("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox\quackblox.exe")));
         // Case, slashes and a trailing slash do not matter to Windows.
-        assert!(is_official("Quackblox.EXE", Some("c:/users/bruno/appdata/local/QUACKBLOX/QuackBlox.exe"), 7, OWN, Some(r"C:\Users\Bruno\AppData\Local\Quackblox\")));
+        assert!(super::is_official("Quackblox.EXE", Some("c:/users/bruno/appdata/local/QUACKBLOX/QuackBlox.exe"), 7, OWN, Some(r"C:\Users\Bruno\AppData\Local\Quackblox\"), None));
+        // Nor the case of an accented letter (a user folder like João).
+        assert!(super::is_official("quackblox.exe", Some(r"C:\Users\JOÃO\AppData\Local\Quackblox\quackblox.exe"), 7, OWN, Some(r"C:\Users\João\AppData\Local\Quackblox"), None));
         // A folder the registry gave.
-        assert!(is_official("quackblox.exe", Some(r"D:\Apps\Quackblox\quackblox.exe"), 7, OWN, Some(r"D:\Apps\Quackblox")));
+        assert!(super::is_official("quackblox.exe", Some(r"D:\Apps\Quackblox\quackblox.exe"), 7, OWN, Some(r"D:\Apps\Quackblox"), None));
     }
 
     #[test]
     fn never_a_dev_nor_this_process() {
         // A debug or release Dev built from a checkout: the same image name, another folder.
-        assert!(!is_official("quackblox.exe", Some(r"D:\dev-cache\quackblox\target\debug\quackblox.exe"), 7, OWN, Some(DIR)));
+        assert!(!is("quackblox.exe", Some(r"D:\dev-cache\quackblox\target\debug\quackblox.exe")));
         // The installed Dev.
-        assert!(!is_official("quackblox-dev.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox Dev\quackblox-dev.exe"), 7, OWN, Some(DIR)));
-        assert!(!is_official("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox Dev\quackblox.exe"), 7, OWN, Some(DIR)));
+        assert!(!is("quackblox-dev.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox Dev\quackblox-dev.exe")));
+        assert!(!is("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox Dev\quackblox.exe")));
         // A subfolder of the official's is not it.
-        assert!(!is_official("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox\old\quackblox.exe"), 7, OWN, Some(DIR)));
+        assert!(!is("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox\old\quackblox.exe")));
         // This process, even from the official's folder.
-        assert!(!is_official("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox\quackblox.exe"), OWN, OWN, Some(DIR)));
-        assert!(!is_official("Quackblox-Holder-1.exe", None, OWN, OWN, Some(DIR)));
-        // A path that could not be read, or no install folder: not proven, so not official.
-        assert!(!is_official("quackblox.exe", None, 7, OWN, Some(DIR)));
-        assert!(!is_official("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox\quackblox.exe"), 7, OWN, None));
-        assert!(!is_official("quackblox.exe", Some(r"\quackblox.exe"), 7, OWN, Some("")));
+        assert!(!super::is_official("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox\quackblox.exe"), OWN, OWN, Some(DIR), Some(TEMP)));
+        // A path that could not be read, no install folder, or a path that names another image.
+        assert!(!is("quackblox.exe", None));
+        assert!(!super::is_official("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox\quackblox.exe"), 7, OWN, None, Some(TEMP)));
+        assert!(!super::is_official("quackblox.exe", Some(r"\quackblox.exe"), 7, OWN, Some(""), Some(TEMP)));
+        assert!(!is("quackblox.exe", Some(r"C:\Users\Bruno\AppData\Local\Quackblox\other.exe")));
     }
 
     #[test]
     fn the_officials_temp_copies() {
-        assert!(is_official("Quackblox-Holder-0b5e8f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b.exe", None, 7, OWN, None));
-        assert!(is_official("quackblox-updater-0b5e8f3a.EXE", None, 7, OWN, Some(DIR)));
-        // The Dev's copies, the installers (they hold no lock) and other names.
+        let holder = format!("Quackblox-Holder-{ID}.exe");
+        let updater = format!("quackblox-updater-{}.EXE", ID.to_uppercase());
+        assert!(is(&holder, Some(&format!(r"{TEMP}\{holder}"))));
+        assert!(is(&updater, Some(&format!(r"{TEMP}\{updater}"))));
+        // Only in the temp folder, only with its path read, never this process.
+        assert!(!is(&holder, None));
+        assert!(!is(&holder, Some(&format!(r"D:\Downloads\{holder}"))));
+        assert!(!super::is_official(&holder, Some(&format!(r"{TEMP}\{holder}")), 7, OWN, Some(DIR), None));
+        assert!(!super::is_official(&holder, Some(&format!(r"{TEMP}\{holder}")), OWN, OWN, Some(DIR), Some(TEMP)));
+        // The Dev's copies, the installers (they hold no lock), a suffix that is not a uuid.
         for no in [
-            "QuackbloxDev-Holder-1.exe",
-            "QuackbloxDev-Updater-1.exe",
-            "Quackblox-Install-1.exe",
-            "Quackblox-Update-1.exe",
-            "Quackblox-Holder-1.txt",
-            "Quackblox-Holder-",
-            "Quackblox Dev.exe",
-            "RobloxPlayerBeta.exe",
-            "",
+            format!("QuackbloxDev-Holder-{ID}.exe"),
+            format!("QuackbloxDev-Updater-{ID}.exe"),
+            format!("Quackblox-Install-{ID}.exe"),
+            format!("Quackblox-Update-{ID}.exe"),
+            format!("Quackblox-Holder-{ID}.txt"),
+            "Quackblox-Holder-1.exe".to_string(),
+            "Quackblox-Holder-.exe".to_string(),
+            "Quackblox-Holder-0b5e8f3a-1c2d-4e5f-8a9b-0c1d2e3f4a5g.exe".to_string(),
+            "Quackblox-Holder-0b5e8f3a1c2d-4e5f-8a9b-0c1d2e3f4a5b-.exe".to_string(),
+            "RobloxPlayerBeta.exe".to_string(),
         ] {
-            assert!(!is_official(no, None, 7, OWN, Some(DIR)), "{no}");
+            assert!(!is(&no, Some(&format!(r"{TEMP}\{no}"))), "{no}");
         }
     }
 }
