@@ -10,6 +10,10 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 ### Added
 - A Quackblox Dev can now be built and installed beside Quackblox (npm run app:dev-install). It leaves the multi to the official Quackblox, never takes its lock, port or startup entry, and never updates itself.
 
+### Fixed
+- The Roblox that Roblox starts in the tray, which would close two minutes later with "Roblox has timed out", is now found by the log file it holds open instead of by its start time, so it is ended before a link can hand it a game even when another Roblox started at the same moment.
+- When that Roblox still took a game Quackblox cannot reopen (a private server, an account not saved in Quackblox), it is closed at once with a notice to click again, instead of dropping the game after two minutes.
+
 ## [1.0.0] - 2026-12-05
 
 ### Added

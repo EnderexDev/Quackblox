@@ -447,6 +447,34 @@ pub fn windowed_players() -> usize {
     player_pids().into_iter().filter(|&p| session.is_some() && session_of(p) == session && window_of(p).is_some()).count()
 }
 
+/// The processes that hold a file open, from Windows' Restart Manager: the one Roblox player
+/// writing a log, with no guess from start times (07/12/26: two players born near a tray log
+/// left the guess with no answer until the game had reached it). None when the lookup fails.
+fn holders(path: &std::path::Path) -> Option<Vec<u32>> {
+    use windows::Win32::System::RestartManager::{CCH_RM_SESSION_KEY, RM_PROCESS_INFO, RmEndSession, RmGetList, RmRegisterResources, RmStartSession};
+    use windows::core::{PCWSTR, PWSTR};
+    let mut session = 0u32;
+    let mut key = [0u16; CCH_RM_SESSION_KEY as usize + 1];
+    if unsafe { RmStartSession(&mut session, None, PWSTR(key.as_mut_ptr())) }.0 != 0 {
+        return None;
+    }
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let out = (|| {
+        if unsafe { RmRegisterResources(session, Some(&[PCWSTR(wide.as_ptr())]), None, None) }.0 != 0 {
+            return None;
+        }
+        let mut infos = vec![RM_PROCESS_INFO::default(); 8];
+        let (mut needed, mut count, mut reasons) = (0u32, infos.len() as u32, 0u32);
+        if unsafe { RmGetList(session, &mut needed, &mut count, Some(infos.as_mut_ptr()), &mut reasons) }.0 != 0 {
+            return None;
+        }
+        Some(infos[..count as usize].iter().map(|i| i.Process.dwProcessId).collect())
+    })();
+    let _ = unsafe { RmEndSession(session) };
+    out
+}
+
 /// The Windows session a process runs in (a second session's player has no window here).
 fn session_of(pid: u32) -> Option<u32> {
     let mut id = 0;
@@ -1275,8 +1303,9 @@ fn close_strays_taken(clients: &Clients, players: &HashMap<u32, HWND>) {
 ///   born 0.55 s before the click, game 3.27 s after its start), so a 1 s look gets there first.
 /// - with a game already (the race lost), it dies at 120 s anyway. When it joined a public server
 ///   as an account Quackblox can open, it is ended right after the join and that account opens
-///   the same server again: seconds lost instead of the game at two minutes. Otherwise it is left
-///   alone, with a line in ends.log. Giving it the lock instead was ruled out: a client that
+///   the same server again: seconds lost instead of the game at two minutes. Otherwise (a private
+///   server, an account it lacks) it is ended at once with a notice to click again (his call,
+///   07/12/26: one played two minutes and dropped). Giving it the lock instead was ruled out: a client that
 ///   takes the lock lets the next link close it (no multi), and the lock it leaves behind closes
 ///   the clients one by one (Memória, 05/11/26).
 /// Its log has no pid: its process is the one player not opened by Quackblox that started up to
@@ -1314,37 +1343,56 @@ fn end_waiting_trays(app: &AppHandle, clients: &Clients) {
     let now = unix(now_filetime());
     for path in due {
         let Some(t) = trays.get_mut(&path) else { continue };
-        let near: Vec<u32> = others.iter().filter(|&&(_, c)| c + 10 >= t.start && c <= t.start + 1).map(|&(p, _)| p).collect();
-        let [pid] = near.as_slice() else {
-            eprintln!("clients: a tray client waits for the lock, but its process is not certain ({near:?})");
+        let age = now.saturating_sub(t.start);
+        // The player holding the log open, when Windows says; the start-time guess otherwise.
+        let held: Option<Vec<(u32, u64)>> = holders(&t.path).map(|h| others.iter().filter(|(p, _)| h.contains(p)).copied().collect());
+        let near: Vec<(u32, u64)> = match held {
+            Some(h) if !h.is_empty() => h,
+            _ => others.iter().filter(|&&(_, c)| c + 10 >= t.start && c <= t.start + 1).copied().collect(),
+        };
+        let [(pid, _)] = near.as_slice() else {
+            let found: Vec<String> = near.iter().map(|&(p, c)| format!("pid {p} nascido {}s", c as i64 - t.start as i64)).collect();
+            t.skip(format!("aos {age} s, {} candidatos [{}]", near.len(), found.join(", ")));
             continue;
         };
         let pid = *pid;
-        let age = now.saturating_sub(t.start);
         // Read once more right before: a link may have handed it a game a moment ago.
         t.read();
         if !t.handed {
             if window_of(pid).is_some() {
+                t.skip(format!("aos {age} s, pid {pid} já tinha janela sem a entrega no log"));
                 continue;
             }
             let ended = terminate(pid);
             t.done = true;
-            crate::ends::note(&format!("pid {pid}: Roblox da bandeja esperando a trava do multi (fecharia sozinho em 120 s com o aviso do Windows); aberto há {age} s, fechou: {ended}"));
+            crate::ends::note(&format!("pid {pid}: Roblox da bandeja esperando a trava do multi (fecharia sozinho em 120 s com o aviso do Windows); aberto há {age} s, fechou: {ended}{}", t.skipped()));
             continue;
         }
         let (Some((job, place)), Some((user, private))) = (t.joined.clone(), t.joined_as) else { continue };
         t.done = true;
         let account = crate::accounts::saved_key(app, user).or_else(|| crate::accounts::app_user_cached().filter(|u| u.id == user).map(|_| "app".to_string()));
         let Some(account) = account.filter(|_| !private) else {
+            // It cannot be opened again here, and at 120 s it closes with the game anyway: ended
+            // now, with a notice, so his next click opens a client that stays (his call, 07/12/26).
             let why = if private { "servidor privado" } else { "conta que o Quackblox não tem" };
-            crate::ends::note(&format!("pid {pid}: Roblox da bandeja recebeu um jogo antes de ser fechado; não reabro ({why}), ele deve fechar sozinho aos 120 s; aberto há {age} s"));
+            let ended = terminate(pid);
+            crate::ends::note(&format!("pid {pid}: Roblox da bandeja recebeu um jogo antes de ser fechado; não dá pra reabrir ({why}), fechado agora em vez de aos 120 s: {ended}; aberto há {age} s{}", t.skipped()));
+            if ended {
+                let text = if private {
+                    tr!("Fechei um Roblox que ia cair em 2 minutos (\"Roblox has timed out\"). Era um servidor privado, que eu não sei reabrir: clica de novo no link.", "Closed a Roblox that would drop in 2 minutes (\"Roblox has timed out\"). It was a private server, which I can't reopen: click the link again.")
+                } else {
+                    tr!("Fechei um Roblox que ia cair em 2 minutos (\"Roblox has timed out\"). A conta não está salva no Quackblox, então não sei reabrir: clica de novo pra entrar.", "Closed a Roblox that would drop in 2 minutes (\"Roblox has timed out\"). The account isn't saved in Quackblox, so I can't reopen it: click again to join.")
+                };
+                crate::phone::notice(text.clone());
+                crate::vigia::alert(app, &text);
+            }
             continue;
         };
         if !terminate(pid) {
-            crate::ends::note(&format!("pid {pid}: Roblox da bandeja recebeu um jogo antes de ser fechado; não consegui fechar, ele deve fechar sozinho aos 120 s"));
+            crate::ends::note(&format!("pid {pid}: Roblox da bandeja recebeu um jogo antes de ser fechado; não consegui fechar, ele deve fechar sozinho aos 120 s{}", t.skipped()));
             continue;
         }
-        crate::ends::note(&format!("pid {pid}: Roblox da bandeja recebeu um jogo antes de ser fechado (fecharia sozinho em 120 s com o jogo); fechado e reaberto no mesmo servidor {job}; aberto há {age} s"));
+        crate::ends::note(&format!("pid {pid}: Roblox da bandeja recebeu um jogo antes de ser fechado (fecharia sozinho em 120 s com o jogo); fechado e reaberto no mesmo servidor {job}; aberto há {age} s{}", t.skipped()));
         let game = same_server(place, &job);
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -1660,6 +1708,20 @@ fn frame(win: HWND) -> (i32, i32, i32, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs a Roblox client running: the log written last is held by exactly one player.
+    #[test]
+    #[ignore]
+    fn the_log_names_its_player() {
+        let newest = crate::logs::recent(Duration::from_secs(30)).into_iter().max_by_key(|(_, s)| *s).expect("no Roblox log written in the last 30 s");
+        let t = Instant::now();
+        let held = holders(&newest.0).expect("Restart Manager gave no answer");
+        println!("{} held by {held:?} in {:.1} ms", newest.0.display(), t.elapsed().as_secs_f64() * 1000.0);
+        let players = player_pids();
+        let held: Vec<u32> = held.into_iter().filter(|p| players.contains(p)).collect();
+        assert_eq!(held.len(), 1, "players holding it: {held:?}");
+        assert!(holders(std::path::Path::new("C:\\nope\\no.log")).unwrap_or_default().is_empty());
+    }
 
     #[test]
     fn reopens_the_same_server() {

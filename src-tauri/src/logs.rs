@@ -232,11 +232,31 @@ pub struct TrayLog {
     pub joined_as: Option<(u64, bool)>,
     /// Quackblox already acted on it (ended it, or left it with a line in ends.log).
     pub done: bool,
+    /// Why a look that was due did not act, one entry per distinct reason, written to ends.log
+    /// with the line that finally acts on it (07/12/26: one was acted on at 5 s, not at 0 or 1 s,
+    /// and the reason went to an eprintln! the release build drops).
+    pub skips: Vec<String>,
 }
 
 impl TrayLog {
     pub fn new(path: PathBuf, start: u64) -> Self {
-        TrayLog { path, start, offset: 0, tray: None, handed: false, lines: 0, joined: None, joined_as: None, done: false }
+        TrayLog { path, start, offset: 0, tray: None, handed: false, lines: 0, joined: None, joined_as: None, done: false, skips: vec![] }
+    }
+
+    /// Notes why a look did not act, once per distinct reason.
+    pub fn skip(&mut self, why: String) {
+        if !self.skips.contains(&why) && self.skips.len() < 8 {
+            self.skips.push(why);
+        }
+    }
+
+    /// The skips as a suffix for its ends.log line, empty when every look acted.
+    pub fn skipped(&self) -> String {
+        if self.skips.is_empty() {
+            String::new()
+        } else {
+            format!("; olhadas que não agiram: {}", self.skips.join(" | "))
+        }
     }
 
     /// Reads what was appended since the last call.
