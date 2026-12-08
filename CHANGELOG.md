@@ -7,6 +7,8 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-08
+
 ### Added
 - A Quackblox Dev can now be built and installed beside Quackblox (npm run app:dev-install). It leaves the multi to the official Quackblox, never takes its lock, port or startup entry, and never updates itself.
 
@@ -390,7 +392,8 @@ Quackblox stops being a C# tray unlocker and becomes a Tauri app with saved acco
 - **tests:** scripts for the Roblox presence of accounts and for two plays a given gap apart, used to check two different accounts in the same game at once (2 new clients at 3 s and at 10 s).
 - **project:** renamed to Quackblox, with a `build.ps1` for the C# builds before the rewrite, and the Notion structure ids added.
 
-[Unreleased]: https://github.com/EnderexDev/Quackblox/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/EnderexDev/Quackblox/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/EnderexDev/Quackblox/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/EnderexDev/Quackblox/compare/v0.8.12...v1.0.0
 [0.8.12]: https://github.com/EnderexDev/Quackblox/compare/v0.8.11...v0.8.12
 [0.8.11]: https://github.com/EnderexDev/Quackblox/compare/v0.8.10...v0.8.11
