@@ -1,3 +1,4 @@
+import { getIdentifier as appIdentifier } from "@tauri-apps/api/app";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -76,3 +77,12 @@ invoke<Settings>("settings_get")
       </React.StrictMode>,
     ),
   );
+
+// A desktop Dev build uses the same Vite output as the official app.
+appIdentifier().then((id) => {
+  if (!id.endsWith(".dev")) return;
+  document.documentElement.classList.add("dev");
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (link) link.href = "/favicon-dev.png";
+  document.title = "Quackblox Dev";
+}).catch(() => {});

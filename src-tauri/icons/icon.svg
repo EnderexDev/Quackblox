@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs>
+<linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="23" y1="11" x2="62" y2="81">
+<stop offset="0" stop-color="#99fbff"/>
+<stop offset=".32" stop-color="#25d9ff"/>
+<stop offset=".65" stop-color="#1f86ff"/>
+<stop offset="1" stop-color="#3830d8"/>
+</linearGradient>
+<linearGradient id="sea" gradientUnits="userSpaceOnUse" x1="65" y1="47" x2="93" y2="118">
+<stop offset="0" stop-color="#75edff"/>
+<stop offset=".24" stop-color="#27bfff"/>
+<stop offset=".63" stop-color="#1468ff"/>
+<stop offset="1" stop-color="#3138e2"/>
+</linearGradient>
+<linearGradient id="sun" gradientUnits="userSpaceOnUse" x1="12" y1="77" x2="107" y2="52">
+<stop offset="0" stop-color="#ff7709"/>
+<stop offset=".24" stop-color="#ffcc00"/>
+<stop offset=".49" stop-color="#fff699"/>
+<stop offset=".73" stop-color="#ffcd02"/>
+<stop offset="1" stop-color="#ff6306"/>
+</linearGradient>
+</defs>
+<g transform="rotate(13 64 64)">
+<path fill="url(#sky)" fill-rule="evenodd" d="M8 33Q8 20 21 20H64Q77 20 77 33V52L65 67V89H21Q8 89 8 76ZM34 42h17q4 0 4 4v17q0 4 -4 4h-17q-4 0 -4 -4v-17q0 -4 4 -4Z"/>
+<path fill="url(#sea)" fill-rule="evenodd" d="M64 39h43q13 0 13 13v43q0 13 -13 13h-43q-13 0 -13 -13v-43q0 -13 13 -13ZM77 61h17q4 0 4 4v17q0 4 -4 4h-17q-4 0 -4 -4v-17q0 -4 4 -4Z"/>
+<path fill="url(#sun)" d="M8 62C13 75 29 69 41 55L50 45Q56 38 66 38L96 39C83 42 79 56 70 65L56 78Q45 89 32 89H22Q8 89 8 75Z" opacity="1"/>
+</g>
+</svg>

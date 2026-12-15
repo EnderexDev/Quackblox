@@ -7,6 +7,10 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+### Changed
+
+- Linked blue squares now mark Quackblox. A green code badge distinguishes Dev in the window and taskbar.
+
 ## [1.0.1] - 2026-12-08
 
 ### Added
