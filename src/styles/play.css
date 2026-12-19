@@ -1,78 +1,8 @@
-/* The Play screen (src/screens/Play.tsx), option A of the layout spec: a big title, the game card
-   and the day's two numbers in one row, then the accounts as loose cards (3 a row at 980 wide).
-   The shapes are the kit's (.kit-title, .kit-card, .kit-stat, .kit-corner-btn, .kit-seg); this file
-   lays them out and draws what the kit lacks. New rules sit under .screen-play; the two sheets this
-   screen opens render outside it (App.tsx) and carry .play-sheet instead. */
-
-/* ---- The top row: the game, and the day's two numbers beside it (below it when narrow) ---- */
-.screen-play .play-top {
+.play-game {
+  position: relative;
   flex: none;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 168px 168px;
-  gap: var(--kit-gap);
-  align-items: stretch;
+  padding: 2px 8px 8px;
 }
-
-/* The game's card: one compact row (the game, then its favorites and recents on one sideways
-   line), so three whole account cards fit under it at 980x700, as the mock draws it. */
-.screen-play .play-game {
-  padding: 14px 16px;
-}
-
-/* The label on top and the number right under it, as the mock draws them: the card grows with
-   the game's beside it (the server list opened) and the number stays in view. */
-.screen-play .play-number {
-  min-height: 104px;
-}
-
-/* Narrow (720): the two numbers stack in one column beside the game, smaller, so the row is no
-   taller than the game's card and the accounts start as high as they can. */
-@media (max-width: 900px) {
-  .screen-play .play-top {
-    grid-template-columns: minmax(0, 1fr) 132px;
-    grid-template-areas:
-      "game today"
-      "game open";
-  }
-
-  .screen-play .play-game {
-    grid-area: game;
-  }
-
-  .screen-play .play-number[data-number="today"] {
-    grid-area: today;
-  }
-
-  .screen-play .play-number[data-number="open"] {
-    grid-area: open;
-  }
-
-  .screen-play .play-number {
-    min-height: 0;
-    padding: 10px 14px;
-  }
-
-  .screen-play .play-number .kit-stat {
-    gap: 2px;
-  }
-
-  .screen-play .play-number .kit-stat-value {
-    font-size: 26px;
-  }
-
-  .screen-play .play-number .kit-stat-value small {
-    font-size: 12px;
-  }
-}
-
-.screen-play .play-number .kit-stat-label {
-  font-size: 12px;
-}
-
-.screen-play .play-number .kit-stat-value {
-  font-variant-numeric: tabular-nums;
-}
-
 /* ---- Game picker, inside its card ---- */
 .game-picker {
   display: flex;
@@ -126,56 +56,72 @@
   color: var(--muted);
 }
 
-/* The game chosen: its icon and, beside it, label, name, where, and its two buttons. The corner
-   button (change game) sits on the card's corner, so the text keeps clear of it. */
 .game-chosen {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-width: 0;
-  padding-right: 32px;
-  animation: rise var(--t-mid) var(--ease-out);
-}
-
-.screen-play .game-chosen > .game-icon {
-  border-radius: 14px;
+  min-height: clamp(166px, 17vw, 224px);
 }
 
 .game-chosen-text {
-  flex: 1;
+  width: 61%;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
-  min-width: 0;
+  gap: 8px;
+}
+
+.game-chosen .game-label {
+  font: 700 10px Consolas, monospace;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text);
 }
 
 .game-name {
+  font-size: clamp(34px, 5vw, 58px);
+  font-weight: 800;
+  letter-spacing: -.056em;
+  line-height: 1.05;
   max-width: 100%;
-  font-size: 19px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin: 0;
 }
 
-.game-where {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.game-where { display: inline-flex; gap: 4px; color: var(--text) }
+.game-actions { display: flex; gap: 9px; margin-top: 9px }
+.game-actions .pill-btn { border-radius: 40px; height: 37px; font-size: 12px; font-weight: 800 }
+.game-actions .ghost { border: 1px solid var(--surface-3); background: var(--nav) }
+.game-art {
+  position: absolute;
+  width: min(29%, 342px);
+  right: 6%;
+  aspect-ratio: 1.9;
+  isolation: isolate;
+  filter: drop-shadow(0 10px 14px #12041755);
+}
+.game-art::before, .game-art::after, .game-art .game-icon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  border: 1px solid #fff5;
+  background: #ffffff19;
+  transform: rotate(5deg);
 }
 
-/* Servers (or Favorite) on the game's row, at its right, clear of the corner button. */
-.game-actions {
-  flex: none;
-  display: flex;
-  gap: 6px;
+.game-art::before, .game-art::after {
+  content: "";
+  transform: rotate(-10deg);
+  z-index: -1;
 }
-
-.game-actions .pill-btn.small {
-  height: 30px;
-}
+.game-art::after { transform: rotate(-4deg) }
+.game-picker .game-change { top: 4px; right: 0; background: var(--nav) }
+.game-picker .game-lists { background: var(--glass); border-radius: 18px; padding: 5px 12px }
+.game-picker .servers, .game-picker .job-paste { background: var(--glass); padding: 12px; border-radius: 18px }
 
 /* Favorites and recents on ONE line that scrolls sideways (GamePicker's ChipRow): each muted
    label, then its pills, the next label right after them. No scrollbar; the edge where pills are
@@ -417,30 +363,67 @@
   white-space: nowrap;
 }
 
-/* ---- Account cards ---- */
-.screen-play .cards {
+.screen-play .account-list {
   flex: none;
-  display: grid;
-  /* 3 a row at 980 wide, 2 at 720, 4 at 1280. 250 keeps Jogar and the three square buttons
-     (rejoin, eco, mute) on one line. */
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: var(--kit-gap);
-  padding-bottom: 2px;
+  padding: 12px 19px 0;
 }
 
-.screen-play .account,
-.screen-play .add-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  text-align: left;
-  animation: rise var(--t-mid) var(--ease-out);
-}
-
-/* A narrow card gives the live line's numbers a line of their own. */
+.screen-play .accounts-head { margin: 0 }
+.screen-play .accounts-head h2 { font-weight: 750; letter-spacing: -.52px; font-size: 16px }
+.screen-play .accounts-hint { font-size: 11px }
+.same-server { flex-direction: row-reverse; font-size: 12px }
 .screen-play .account {
-  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(130px,1.3fr) minmax(110px,1fr) minmax(126px,1fr) auto 28px 20px;
+  grid-template-areas: "name info live actions menu select";
+  align-items: center;
+  gap: 10px;
+  min-height: 65px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  text-align: left;
+}
+
+.account-select {
+  grid-area: select;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.account .account-top { grid-area: name; padding-right: 0 }
+.account .account-text { grid-area: info; min-width: 0; gap: 2px; overflow-wrap: anywhere }
+.account .menu-wrap { grid-area: menu; position: relative; inset: auto }
+.account .card-actions { grid-area: actions; margin: 0; gap: 3px }
+.account .live-line { grid-area: live; padding: 6px; font-size: 11px; flex-direction: column; align-items: flex-start }
+.screen-play .account .card-actions .round-btn { width: 28px; height: 30px }
+.screen-play .account .card-actions .pill-btn {
+  height: 32px;
+  min-width: 78px;
+  border-radius: 30px;
+  font-size: 12px;
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.screen-play .account .card-actions .pill-btn.exit { color: var(--text) }
+.account .avatar { width: 38px; height: 38px; border-radius: 13px }
+.account .account-name { font-size: 13px; font-weight: 750 }
+.account .small { font-size: 11px }
+@media (max-width: 910px) {
+  .screen-play .account {
+    grid-template-columns: 1fr 1fr auto 28px 18px;
+    grid-template-areas: "name info actions menu select";
+  }
+  .screen-play .account:has(.live-line) {
+    grid-template-areas: "name info actions menu select" "live live live live live";
+  }
+  .account .live-line { flex-direction: row; align-items: center }
 }
 
 /* The card with its menu open stays over the cards after it. */
@@ -820,41 +803,25 @@
   }
 }
 
-/* ---- The "add account" card: a dashed loose card ---- */
-.screen-play .add-card {
+.account-footer, .add-account {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 200px;
-  text-align: center;
-  background: transparent;
-  border: 1.5px dashed var(--surface-3);
-  box-shadow: none;
+  gap: 9px;
+  font-size: 12px;
+}
+.account-footer {
+  flex-wrap: wrap;
+  min-height: 44px;
+  gap: 16px;
+  color: var(--muted);
+}
+.add-account { margin-right: auto; color: var(--text); padding-block: 10px }
+.add-account:hover { color: var(--accent) }
+.account-footer .kit-stat-value, .account-footer .kit-stat-value small {
   color: var(--text);
-  cursor: pointer;
-  transition:
-    background var(--t-fast),
-    border-color var(--t-fast);
-}
-
-.screen-play .add-card:hover {
-  background: var(--surface-2);
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-}
-
-.add-icon {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.add-title {
+  font-size: 12px;
   font-weight: 650;
-  font-size: 15px;
+  letter-spacing: 0;
 }
 
 /* ---- Dragging a saved account's card to another place ---- */

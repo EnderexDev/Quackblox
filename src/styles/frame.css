@@ -1,180 +1,59 @@
-/* The frame: the aura behind everything, the top bar, the icon rail, the screen's area and the
-   dock of open Roblox windows. The shapes are the kit's (kit.css): the rail is .kit-rail with
-   .kit-rail-item, the rail and the dock are .kit-panel, the palette button .kit-icon-btn. This
-   file holds only what the kit lacks: the grid, the top bar's inside, the multi's pill, the
-   rail's tooltip and the dock's inside. A screen's own look lives in its stylesheet, never here. */
-
-/* ---- The aura: Quackify's idle violet and amber, still behind the glass ----
-   It used to drift (an 18 s transform loop). Moving a 90 px blur that size made WebView2's GPU
-   process redraw it every frame: about 0.3 of a core and 14% of the GPU with the window idle
-   (measured 12/11/26, tools/idle-cost.ps1). Still, it is drawn once. */
-.aura {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-  background: var(--bg);
-}
-
-.aura-blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-  opacity: var(--aura-opacity);
-}
-
-.aura-blob.a {
-  width: 55%;
-  height: 60%;
-  left: -4%;
-  top: -14%;
-  background: hsl(258 45% 30%);
-}
-
-.aura-blob.b {
-  width: 60%;
-  height: 65%;
-  right: -12%;
-  top: 22%;
-  background: hsl(24 55% 40%);
-}
-
-.aura-blob.c {
-  width: 40%;
-  height: 45%;
-  left: 26%;
-  bottom: -18%;
-  background: hsl(46 80% 40%);
-  opacity: calc(var(--aura-opacity) * 0.6);
-}
-
-/* ---- The window, like the kit's model (Quackify's shell.css): the top bar across, the rail
-   from under it to the window's bottom, the screen beside it and, while a Roblox is open, the
-   dock under the screen (to the rail's right). Panels the kit's gap apart. ---- */
+/* Every page scrolls independently between the title bar and live windows. */
 .app {
   position: relative;
   z-index: 1;
   display: grid;
-  /* minmax(0, 1fr): a screen's wide row (the schedule's) never widens the window past its width. */
-  grid-template-columns: var(--kit-rail-w) minmax(0, 1fr);
   grid-template-rows: var(--kit-titlebar-h) minmax(0, 1fr);
-  grid-template-areas:
-    "top top"
-    "rail main";
-  gap: var(--kit-gap);
+  grid-template-areas: "top" "main";
   height: 100%;
-  padding: 0 var(--kit-gap) var(--kit-gap);
+  padding: 0 var(--gutter) 18px;
 }
 
 .app.docked {
   grid-template-rows: var(--kit-titlebar-h) minmax(0, 1fr) auto;
-  grid-template-areas:
-    "top top"
-    "rail main"
-    "rail dock";
+  grid-template-areas: "top" "main" "dock";
 }
-
-/* The rail and the screen's box (App.tsx) are cells of .app's grid. */
-.shell {
-  display: contents;
-}
-
-.topbar {
-  grid-area: top;
-}
-
-/* The screen picked: no panel of its own, its blocks are the panels (shared.css). It scrolls
-   alone; the top bar, the rail and the dock stay. No blur inside it: its .kit-card blocks read
-   --kit-card-blur, none (tokens.css), and a backdrop-filter would trap a sheet (position: fixed)
-   opened from inside the block to the block's box (shared.css). */
+.shell { display: contents }
+.docked .screen { margin-bottom: 10px }
 .screen {
   grid-area: main;
-  min-width: 0;
-  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--kit-gap);
-  overflow-x: hidden;
-  overflow-y: auto;
+  min-width: 0;
+  overflow: hidden auto;
   border-radius: var(--kit-r-panel);
 }
 
-/* ---- Top bar: logo, "Quackblox / screen" and the mood, the multi, the palette ---- */
 .topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.topbar-brand, .topbar-tools {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 0 0 0 4px;
-}
-
-.logo {
-  flex: none;
-  border-radius: 11px;
-  user-select: none;
-}
-
-.topbar .logo {
-  border-radius: 8px;
-}
-
-/* "Quackblox / screen" over the mood. The title and the space after the multi's pill share the
-   room left, so the pill sits near the middle. The title is never narrower than the screen's
-   name nor 160px (room for "<name> caiu!", the mood that matters most): a narrow window cuts the
-   pill's text first, then the mood past that width. */
-.topbar-title {
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1px;
-  line-height: 1.2;
-}
-
-.topbar-grow {
-  flex: 1 1 0;
+  gap: 8px;
   min-width: 0;
 }
 
-.topbar-crumb {
-  color: var(--muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.topbar-crumb b {
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* What the clients are doing (the mascot's line before the redesign). Width 0 and at least the
-   title's or 160px: it widens the title to 160px at most, and takes all of it. */
-.topbar-mood {
-  width: 0;
-  min-width: max(100%, 160px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.topbar-mood.panic {
-  color: var(--danger);
-}
-
-.topbar-mood.cheering {
-  color: var(--green);
-}
-
-/* The window's own buttons (WindowControls, the kit's .window-controls): 6px more from the palette
-   than the bar's gap, as in the mock. The padding is part of the drag region. */
-.topbar-end {
-  flex: none;
-  display: flex;
-  padding-left: 6px;
+.topbar-tools { justify-self: end }
+.logo { flex: none }
+.topbar-title { display: grid; flex: none }
+.topbar-crumb { font-size: 16px; font-weight: 850; letter-spacing: -.7px }
+.topbar-mood { font-size: 11px; color: var(--muted); max-width: 142px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.topbar-mood.panic { color: var(--danger) }
+.topbar-mood.cheering { color: var(--green) }
+.topbar-brand .multi-pill { margin-right: 8px; font-size: 11px }
+.topbar-brand .multi-pill.on { border: 0; background: transparent }
+@media (max-width: 950px) {
+  .topbar .tabs button { padding-inline: 9px }
+  .topbar-brand .multi-pill.on { padding: 6px }
+  .topbar-brand .multi-pill.on .multi-text { display: none }
+  .topbar-brand:has(.wait,.official) { flex-wrap: wrap; gap: 2px 6px }
+  .topbar-brand .multi-pill:not(.on) { flex-basis: 100%; height: 26px }
+  .topbar-brand:has(.wait,.official) .topbar-mood:not(.panic) { display: none }
 }
 
 .multi-pill {
@@ -233,64 +112,6 @@
 
 .palette-btn {
   flex: none;
-}
-
-/* ---- The icon rail (.kit-rail): above the screen, so its tooltips are not under it ---- */
-.rail {
-  grid-area: rail;
-  position: relative;
-  z-index: 2;
-}
-
-/* The screen's name beside the button, on hover and on keyboard focus (the kit has no tooltip
-   piece; a title would not show on focus). */
-.rail .kit-rail-item {
-  position: relative;
-}
-
-/* The page open: soft blue with the icon in blue and a bar on the rail's edge (the kit draws a
-   white square; kit.css stays as copied). */
-.rail .kit-rail-item.on {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.rail .kit-rail-item.on::before {
-  content: "";
-  position: absolute;
-  left: -11px;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
-}
-
-.rail-tip {
-  position: absolute;
-  left: calc(100% + 14px);
-  top: 50%;
-  transform: translate(-4px, -50%);
-  padding: 6px 10px;
-  border-radius: var(--r-sm);
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-popup);
-  color: var(--text);
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity var(--t-fast),
-    transform var(--t-fast) var(--ease-out);
-}
-
-.kit-rail-item:hover .rail-tip,
-.kit-rail-item:focus-visible .rail-tip {
-  opacity: 1;
-  transform: translate(0, -50%);
 }
 
 /* ---- The dock (.kit-panel): the open Roblox windows, while there is one ---- */

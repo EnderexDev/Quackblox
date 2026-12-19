@@ -5,14 +5,14 @@
   color-scheme: dark;
 
   /* Colours */
-  --bg: #0a0a0c;
-  --glass: rgba(14, 14, 18, 0.58);
-  --glass-strong: rgba(20, 20, 26, 0.86);
+  --bg: #100e18;
+  --glass: #191622dc;
+  --glass-strong: #1c1826f5;
   --surface-2: rgba(255, 255, 255, 0.08);
   --surface-3: rgba(255, 255, 255, 0.14);
-  --line: rgba(255, 255, 255, 0.08);
-  --text: #f6f4ee;
-  --muted: #9a978f;
+  --line: #ffffff21;
+  --text: #f5f5f7;
+  --muted: #c1bdce;
   /* Blue for the main action, the item picked and the focus (Astra 6.3 palette, 19/12/26); the
      logo's ribbon keeps the gold. --accent-2 is the hover, --accent-press the pressed state,
      --accent-soft the background of a picked item. #17181C on #55B4FF is 7.9:1. */
@@ -20,7 +20,7 @@
   --accent-2: #7cc4ff;
   --accent-press: #3e9fee;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-  --on-accent: #17181c;
+  --on-accent: #13121b;
   --focus: var(--accent);
   /* Waiting, starting and warning text: the amber the accent used to share. */
   --warn: #ffb800;

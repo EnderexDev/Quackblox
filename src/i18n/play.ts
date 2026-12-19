@@ -4,6 +4,12 @@
 export const pt = {
   // Game
   gameTitle: "Jogo",
+  chosenGame: "Jogo selecionado",
+  clearPicked: "Limpar seleção",
+  exitGame: "Sair",
+  playWith: (n: number) => `Jogar com ${n}`,
+  selectAccount: (name: string) => `Selecionar ${name}`,
+  selectedCount: (n: number) => `${n} ${n === 1 ? "selecionada" : "selecionadas"}`,
   gameHint: "Cola o link do jogo ou o ID. Link de servidor e de servidor privado também valem.",
   gamePlaceholder: "roblox.com/games/920587237 ou 920587237",
   use: "Usar",
@@ -103,6 +109,12 @@ export const pt = {
 export const en: typeof pt = {
   // Game
   gameTitle: "Game",
+  chosenGame: "Selected game",
+  clearPicked: "Clear selection",
+  exitGame: "Leave",
+  playWith: (n) => `Play with ${n}`,
+  selectAccount: (name) => `Select ${name}`,
+  selectedCount: (n) => `${n} selected`,
   gameHint: "Paste the game's link or its ID. A server link or a private server link works too.",
   gamePlaceholder: "roblox.com/games/920587237 or 920587237",
   use: "Use",

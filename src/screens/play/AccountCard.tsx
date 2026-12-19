@@ -10,6 +10,8 @@ export type MenuItem = { icon: React.ReactNode; label: string; run: () => void; 
 
 export function AccountCard(p: {
   user: User | null;
+  selected?: boolean;
+  toggle?: () => void;
   /** His name for it, shown in place of the display name. */
   nickname?: string;
   color?: string;
@@ -20,6 +22,7 @@ export function AccountCard(p: {
   busy: boolean;
   canPlay: boolean;
   onPlay: () => void;
+  onExit: () => void;
   onRelogin?: () => void;
   menu?: MenuItem[];
   presence?: Presence;
@@ -48,6 +51,14 @@ export function AccountCard(p: {
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const live = p.clients.length > 0;
+  useEffect(() => {
+    if (!confirmExit) return;
+    const timeout = setTimeout(() => setConfirmExit(false), 4000);
+    return () => clearTimeout(timeout);
+  }, [confirmExit]);
+  useEffect(() => setConfirmExit(false), [live, p.user?.id]);
   const ref = useRef<HTMLDivElement>(null);
   // Closes on a press anywhere else (the top bar's drag region included: the kit's onPressAnywhere)
   // and on Esc.
@@ -87,6 +98,10 @@ export function AccountCard(p: {
       data-account={p.dragId}
       {...p.dragHandlers}
     >
+      <input type="checkbox" className="account-select"
+        aria-label={t.selectAccount(p.nickname || p.user?.displayName || t.robloxApp)}
+        checked={!!p.selected && !p.missing} disabled={!p.toggle || p.missing} onChange={p.toggle}
+        onPointerDown={(e) => e.stopPropagation()} />
       <div className="account-top">
         <span className="avatar-wrap">
           {p.avatar ? <img className="avatar" src={p.avatar} alt="" draggable={false} /> : <span className="avatar empty" />}
@@ -113,6 +128,11 @@ export function AccountCard(p: {
           </button>
           {open && (
             <div className={`menu ${up ? "up" : ""}`} role="menu">
+              {live && p.canPlay && (
+                <button role="menuitem" disabled={p.busy} onClick={() => { setOpen(false); p.onPlay(); }}>
+                  <PlayIcon size={16} /> {t.play}
+                </button>
+              )}
               {p.menu.map((m) => (
                 <button key={m.label} role="menuitem" className={m.danger ? "danger" : ""} onClick={() => { setOpen(false); m.run(); }}>
                   {m.icon}
@@ -143,6 +163,15 @@ export function AccountCard(p: {
         ) : p.waiting ? (
           <button className="pill-btn ghost wide waiting" onClick={p.onStopWait} title={t.waitingSeatTitle}>
             {t.waitingSeat(p.waiting.playing, p.waiting.max)}
+          </button>
+        ) : live ? (
+          <button className="pill-btn wide exit" title={confirmExit ? t.closeConfirm : t.exitGame}
+            onClick={() => {
+              if (!confirmExit) return setConfirmExit(true);
+              setConfirmExit(false);
+              p.onExit();
+            }}>
+            <span aria-hidden>■</span> {confirmExit ? t.close : t.exitGame}
           </button>
         ) : (
           <button className="pill-btn wide" disabled={!p.canPlay || p.busy} onClick={p.onPlay}>

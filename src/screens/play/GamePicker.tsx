@@ -11,6 +11,7 @@ import { ServerBrowser } from "./ServerBrowser";
 
 export function GamePicker({
   game,
+  launch,
   recents,
   onPick,
   onForget,
@@ -19,6 +20,7 @@ export function GamePicker({
   onUnfavorite,
 }: {
   game: Game | null;
+  launch: React.ReactNode;
   recents: Game[];
   onPick: (g: Game | null) => void;
   onForget: (g: Game) => void;
@@ -65,10 +67,10 @@ export function GamePicker({
     <div className="game-picker">
       {game ? (
         <div className="game-chosen">
-          <GameIcon game={game} size={64} />
+          <div className="game-art"><GameIcon game={game} size={280} /></div>
           <div className="game-chosen-text">
-            <span className="game-label">{t.gameTitle}</span>
-            <span className="game-name">{game.name}</span>
+            <span className="game-label">{t.chosenGame}</span>
+            <h1 className="game-name" title={game.name}>{game.name}</h1>
             <span className="muted small game-where">
               ID {game.placeId}
               {" · "}
@@ -82,9 +84,8 @@ export function GamePicker({
                 t.anyServer
               )}
             </span>
-          </div>
-          {(!game.linkCode || (!isFavorite && naming === null)) && (
             <span className="game-actions">
+              {launch}
               {!game.linkCode && (
                 <button className={`pill-btn ghost small ${browsing ? "on" : ""}`} onClick={() => setBrowsing((b) => !b)} title={t.serversTitle} aria-expanded={browsing}>
                   <ServerIcon size={15} /> {t.servers}
@@ -96,7 +97,7 @@ export function GamePicker({
                 </button>
               )}
             </span>
-          )}
+          </div>
           {/* The card's corner button: back to the paste field, for another game. */}
           <button className="kit-corner-btn game-change" onClick={() => { setNaming(null); setBrowsing(false); onPick(null); setTimeout(() => input.current?.focus()); }} title={t.changeGame} aria-label={t.changeGame}>
             <CloseIcon size={14} />

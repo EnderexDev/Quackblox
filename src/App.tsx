@@ -1,6 +1,6 @@
 // MAP OF THE APP, for whoever changes a screen or the frame (kept in sync with the files).
 //
-// Screens (the icon rail's five; only the open one is mounted, so switching drops a screen's
+// Screens (the top navigation's five; only the open one is mounted, so switching drops a screen's
 // unsaved local text and runs its mount-time calls again). Each owns its component folder, one
 // stylesheet and one i18n area:
 //   play      src/screens/Play.tsx + src/screens/play/ (GamePicker, ServerBrowser, AccountCard)
@@ -21,7 +21,7 @@
 // as they were and are not scoped yet, so check a class is not used by another screen before
 // restyling it.
 //
-// The frame (top bar, icon rail, dock, the grid): src/components/TopBar.tsx, Rail.tsx, Dock.tsx,
+// The frame (top bar, top navigation, dock, the grid): src/components/TopBar.tsx, Rail.tsx, Dock.tsx,
 // MultiPill.tsx, src/styles/frame.css, src/i18n/frame.ts (the screens' names too). Not a screen
 // worker's to edit.
 //
@@ -67,7 +67,6 @@ import { print, ScreensSheet } from "./components/Screens";
 import { AccountSheet } from "./components/AccountSheet";
 import { FriendsSheet } from "./components/FriendsSheet";
 import { TopBar } from "./components/TopBar";
-import { Rail } from "./components/Rail";
 import { Dock } from "./components/Dock";
 import { WindowEdges, WindowLayer } from "./components/WindowControls";
 import { AppContext, SCREENS, screenName, type Person, type ScreenId } from "./state";
@@ -90,7 +89,7 @@ const CHEER_MS = 4000;
 const RECENTS_KEY = "quackblox.recents";
 const GAME_KEY = "quackblox.game";
 const SAME_SERVER_KEY = "quackblox.sameServer";
-/** The screen picked on the icon rail, kept between runs. */
+/** The screen picked on the top navigation, kept between runs. */
 const SCREEN_KEY = "quackblox.screen";
 /** How often the accounts' presence is asked while the window has focus (15 in a row passed, 28/10/26). */
 const PRESENCE_MS = 20000;
@@ -442,8 +441,18 @@ function useAppState() {
     }
   };
   const planFor = (keys: string[], g: Game): Plan => ({ accounts: keys, game: gameArg(g), gameName: g.name, sameServer });
-  // The Roblox app's card first, as before; one saved account equal to it opens once (launch.rs).
-  const playAll = () => game && runMany(() => api.launch(planFor(["app", ...accounts.filter((a) => !a.expired).map((a) => String(a.id))], game)));
+  // A saved account can also be the app login. Launch it once, by user id, only
+  // if the session is still valid when the button is pressed.
+  const launchKeys = (picked?: ReadonlySet<number>) => [
+    ...(appUser && (!picked || picked.has(appUser.id)) ? ["app"] : []),
+    ...accounts.filter((a) => !a.expired && a.id !== appUser?.id && (!picked || picked.has(a.id))).map((a) => String(a.id)),
+  ];
+  const playSelected = (keys: string[]) => {
+    if (!game || !keys.length || playingAll || keys.some((key) => busyNow.current.has(key))) return;
+    if (keys.length === 1) return play(keys[0]);
+    if (multi === true) return runMany(() => api.launch(planFor(keys, game)));
+  };
+  const playAll = () => playSelected(launchKeys());
   const playGroup = (g: Group) => {
     if (!game) return toast(t.pickGameFirst);
     runMany(() => api.launch(planFor(g.accounts, game)));
@@ -539,6 +548,7 @@ function useAppState() {
     waiting: waiting[key],
     onStopWait: () => stopWaiting(key),
     clients: clientsOf(key),
+    onExit: () => closeMany([key]),
     eco: clients.eco.includes(key),
     onEco: () => toggleEco(key),
     rejoin: clients.rejoin.includes(key),
@@ -598,7 +608,7 @@ function useAppState() {
     },
   });
 
-  const playable = (appUser ? 1 : 0) + accounts.filter((a) => !a.expired && a.id !== appUser?.id).length;
+  const playable = launchKeys().length;
 
   // The bar cheers once every client open is inside a game (from one that was not), and panics
   // after a drop or while a client sits on Roblox's error dialog.
@@ -696,10 +706,10 @@ function useAppState() {
     // The game and the lists
     game, recents, pickGame, forgetRecent, lists, saveLists,
     // Opening accounts
-    busy, playingAll, playable, play, playAll, playGroup, runProfile, sameServer, toggleSameServer,
+    busy, playingAll, playable, play, playAll, launchKeys, playSelected, playGroup, runProfile, sameServer, toggleSameServer,
     // The open clients
     clients, setClients, clientsOf, windowsOpen, openKeys, live, closeMany, applyPlaces, screenList, avatarOf,
-    // The screen picked on the icon rail
+    // The screen picked on the top navigation
     screen, setScreen,
     // Hours
     stats, setStats,
@@ -722,15 +732,10 @@ export default function App() {
   const View = SCREEN_VIEWS[app.screen];
   return (
     <AppContext.Provider value={app}>
-      <div className="aura" aria-hidden>
-        <div className="aura-blob a" />
-        <div className="aura-blob b" />
-        <div className="aura-blob c" />
-      </div>
+      <div className="ribbon" aria-hidden />
       <div className={`app ${app.windowsOpen > 0 ? "docked" : ""}`}>
         <TopBar />
         <div className="shell">
-          <Rail />
           {/* A new main per screen: each one opens at its top. Sheets never go in here (see shared.css). */}
           <main key={app.screen} className={`screen screen-${app.screen}`} data-view={app.screen}>
             <View />

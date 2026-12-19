@@ -9,6 +9,7 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ### Changed
 
+- The game picker and accounts share one screen with a ribbon backdrop. Pick individual accounts to launch together and switch screens from the title bar.
 - The main buttons, switches, picked items and keyboard focus are blue, matching the icon; the gold stays in the logo's ribbon. Picked items get a soft blue background with a blue edge instead of a white fill. Quackblox Dev uses the same colours and keeps its </> badge and name.
 - The phone page uses the same blue and says "Quackblox Dev" on the Dev.
 

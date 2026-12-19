@@ -1,4 +1,4 @@
-/* The installer window (Setup.tsx), copied from Quackify: a yellow aura in a small frameless
+/* The installer window (Setup.tsx), copied from Quackify: a ribbon in a small frameless
    window, a bar to drag it by (data-tauri-drag-region on the bar and its title), the duck in the
    middle. In the new look: the close is the kit's window button (.window-controls .kit-icon-btn
    .close, red on hover), the folder and the shortcut one loose rounded panel (.kit-panel). */
@@ -7,9 +7,9 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(ellipse 70% 60% at 50% 42%, color-mix(in srgb, var(--accent) 26%, transparent) 0, transparent 70%),
-    var(--bg);
+  --kit-titlebar-h: 44px;
+  background: linear-gradient(color-mix(in srgb, var(--bg) 68%, transparent) 0 100%),
+    url("/ribbon.svg") center / cover, var(--bg);
   user-select: none;
   /* Nothing behind the panel to blur but the aura. */
   --kit-blur: none;
