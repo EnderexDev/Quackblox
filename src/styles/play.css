@@ -244,11 +244,11 @@
   background: var(--surface-3);
 }
 
-/* The game picked among them: the kit's pill picked, white. */
+/* The game picked among them: the kit's pill picked, soft blue with a blue hairline. */
 .recent.on {
-  background: var(--text);
-  color: var(--bg);
-  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .recent-pick {
@@ -350,9 +350,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-.server:hover,
-.server.on {
+.server:hover {
   background: var(--surface-2);
+}
+
+.server.on {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .server-fill {
@@ -673,7 +677,7 @@
 
 /* The wait for room in a full server, in place of the Play button. */
 .pill-btn.waiting {
-  color: var(--accent-2);
+  color: var(--warn);
   font-size: 12.5px;
   animation: pulse 2.4s ease-in-out infinite;
 }
@@ -719,7 +723,7 @@
 }
 
 .presence-dot.studio {
-  background: var(--accent-2);
+  background: var(--warn);
 }
 
 .presence-text.site {
@@ -731,7 +735,7 @@
 }
 
 .presence-text.studio {
-  color: var(--accent-2);
+  color: var(--warn);
 }
 
 /* ---- The live line: the account's open clients, a click brings one forward ---- */
@@ -765,8 +769,8 @@
 }
 
 .live-line.starting .live-dot {
-  background: var(--accent-2);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 22%, transparent);
+  background: var(--warn);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent);
   animation: pulse 1.6s ease-in-out infinite;
 }
 

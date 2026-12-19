@@ -1,4 +1,3 @@
-import { getIdentifier as appIdentifier } from "@tauri-apps/api/app";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -8,7 +7,7 @@ import { Setup } from "./components/Setup";
 import { WindowStrip } from "./components/WindowControls";
 import { startUpdateChecks } from "./update";
 import { setLang } from "./i18n";
-import { IS_DEV } from "./components/Logo";
+import { APP_NAME, IS_DEV } from "./components/Logo";
 import type { Settings } from "./api";
 import "./styles/index.css";
 
@@ -37,8 +36,14 @@ window.addEventListener("contextmenu", (e) => {
   if (!el?.closest("input, textarea")) e.preventDefault();
 });
 
-// Quackblox Dev's colours are green (tokens.css).
-if (IS_DEV) document.documentElement.classList.add("dev");
+// Quackblox Dev: the same colours (tokens.css), its own name and the icon with the </> badge. The
+// variant comes from the Rust side (variant.ts), so a Dev of any identifier gets them.
+if (IS_DEV) {
+  document.documentElement.classList.add("dev");
+  document.title = APP_NAME;
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (link) link.href = "/favicon-dev.png";
+}
 
 /** Quackblox-Setup.exe opens this page in its "setup" window (setup.rs), in place of the app. */
 const isSetup = getCurrentWindow().label === "setup";
@@ -78,11 +83,3 @@ invoke<Settings>("settings_get")
     ),
   );
 
-// A desktop Dev build uses the same Vite output as the official app.
-appIdentifier().then((id) => {
-  if (!id.endsWith(".dev")) return;
-  document.documentElement.classList.add("dev");
-  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-  if (link) link.href = "/favicon-dev.png";
-  document.title = "Quackblox Dev";
-}).catch(() => {});

@@ -16,7 +16,7 @@
 //   node tools/win-rig.mjs start [--desktop] [--dev]   builds this worktree once (shared target dir), launches, prints pid, hwnd, port
 //                                             --desktop: on a separate Windows desktop instead of cloaked (below)
 //                                             --dev: built with src-tauri/tauri.dev.conf.json and a development-mode
-//                                             page (import.meta.env.DEV true: the green accent, "Quackblox Dev")
+//                                             page (import.meta.env.DEV true: the Dev icon, "Quackblox Dev")
 //   node tools/win-rig.mjs eval "<js>"        evaluates in the page through DevTools (promises awaited), prints the value
 //   node tools/win-rig.mjs click "<selector>" a real mouse press and release at the element's center (CDP, no OS mouse);
 //                                             refuses <select> and date, time, color, file and list inputs (native popups)

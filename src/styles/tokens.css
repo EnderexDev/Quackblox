@@ -13,9 +13,17 @@
   --line: rgba(255, 255, 255, 0.08);
   --text: #f6f4ee;
   --muted: #9a978f;
-  --accent: #ffd84d;
-  --accent-2: #ffb800;
-  --on-accent: #1a1400;
+  /* Blue for the main action, the item picked and the focus (Astra 6.3 palette, 19/12/26); the
+     logo's ribbon keeps the gold. --accent-2 is the hover, --accent-press the pressed state,
+     --accent-soft the background of a picked item. #17181C on #55B4FF is 7.9:1. */
+  --accent: #55b4ff;
+  --accent-2: #7cc4ff;
+  --accent-press: #3e9fee;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --on-accent: #17181c;
+  --focus: var(--accent);
+  /* Waiting, starting and warning text: the amber the accent used to share. */
+  --warn: #ffb800;
   --green: #29d39a;
   --blue: #5aa9ff;
   --danger: #ff6b6b;
@@ -75,8 +83,12 @@
   --text: #17150f;
   /* 4.5 on glass over the darkest aura (it was #6b675e, 4.1). */
   --muted: #625e55;
-  --accent: #f2b705;
-  --accent-2: #d99a00;
+  /* White on #115FCC is 5.9:1; the warning amber darker for 5.1:1 on the cream. */
+  --accent: #115fcc;
+  --accent-2: #0e52b3;
+  --accent-press: #0b4699;
+  --on-accent: #ffffff;
+  --warn: #8a5f00;
   --scrim: rgba(20, 18, 12, 0.35);
   --scrollbar: rgba(0, 0, 0, 0.2);
   --scrollbar-hover: rgba(0, 0, 0, 0.32);
@@ -84,14 +96,5 @@
   --shadow-popup: 0 20px 50px rgba(0, 0, 0, 0.18);
 }
 
-/* Quackblox Dev is green where Quackblox is gold, like its icon (main.tsx sets .dev). */
-:root.dev {
-  --accent: #5ee36a;
-  --accent-2: #2fbf4a;
-  --on-accent: #04210a;
-}
-
-:root.dev[data-theme="light"] {
-  --accent: #2fb84a;
-  --accent-2: #1f9a3a;
-}
+/* Quackblox Dev has the same colours: its icon's green </> badge and its name tell it apart
+   (main.tsx sets .dev). */

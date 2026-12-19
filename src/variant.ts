@@ -14,5 +14,5 @@ declare global {
 
 const told = typeof window === "undefined" ? undefined : window.__QUACKBLOX_VARIANT__;
 
-/** Quackblox Dev: the green look, the Dev name, no update checks. */
+/** Quackblox Dev: the icon with the </> badge, the Dev name, no update checks. */
 export const IS_DEV: boolean = told === undefined ? import.meta.env.DEV : told !== "official";

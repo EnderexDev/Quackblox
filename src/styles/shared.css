@@ -165,6 +165,7 @@ body.idle .setup-progress.endless i {
 }
 
 .pill-btn:not(:disabled):active {
+  background: var(--accent-press);
   transform: scale(0.97);
 }
 
@@ -175,19 +176,39 @@ body.idle .setup-progress.endless i {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
-/* The kit's focus ring (the text colour: full contrast on any background) on the shared buttons
-   and the switch, for the keyboard only. */
+/* The focus ring, for the keyboard only: the blue (8.8:1 on the dark background, 5.4:1 on the
+   light one). The kit's pieces get it here too, so kit.css stays as copied from Quackify. */
 .pill-btn:focus-visible,
 .round-btn:focus-visible,
 .toggle:focus-visible,
 .toast-action:focus-visible,
-.palette-item:focus-visible {
-  outline: 2px solid var(--text);
+.palette-item:focus-visible,
+.kit-rail-item:focus-visible,
+.kit-corner-btn:focus-visible,
+.kit-seg-btn:focus-visible,
+.kit-icon-btn:focus-visible,
+.kit-pill:focus-visible {
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-.pill-btn.ghost:not(:disabled):hover {
+.pill-btn.ghost:not(:disabled):hover,
+.pill-btn.ghost:not(:disabled):active {
   background: var(--surface-3);
+}
+
+/* A picked item: a soft blue background and a blue hairline, the text staying the text colour
+   (the kit's pills and segmented control; the screens' own lists follow the same look). */
+.kit-pill.on {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.kit-seg:not(:has(.kit-seg-pill)) .kit-seg-btn.on,
+.kit-seg-pill {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .pill-btn.wide {
@@ -229,7 +250,7 @@ body.idle .setup-progress.endless i {
 }
 
 .warn {
-  color: var(--accent-2);
+  color: var(--warn);
 }
 
 /* ---- Toggle (Quackify's) ---- */
@@ -617,11 +638,12 @@ body.idle .setup-progress.endless i {
   background: transparent;
 }
 
-/* A day or an interval picked: white, as the kit's picked pill (.kit-pill.on); the accent is for
-   what is live or the main action. The account sheet's restart and the Groups screen's days. */
+/* A day or an interval picked: the soft blue of a picked item, as the kit's picked pill. The
+   account sheet's restart and the Groups screen's days. */
 .slot-days .day.on {
-  color: var(--bg);
-  background: var(--text);
+  color: var(--text);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .sheet-foot {
@@ -690,7 +712,8 @@ body.idle .setup-progress.endless i {
 }
 
 .palette-item.on {
-  background: var(--surface-3);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* ---- Live screens (camera wall) and the phone page's pairing ---- */

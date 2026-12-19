@@ -371,9 +371,9 @@
 }
 
 .org-sheet .person.on {
-  background: var(--text);
-  border-color: transparent;
-  color: var(--bg);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--text);
 }
 
 .org-sheet .person-pick {
@@ -392,12 +392,3 @@
   height: 28px;
 }
 
-.org-sheet .person.on .eco-btn {
-  background: color-mix(in srgb, var(--bg) 10%, transparent);
-  color: color-mix(in srgb, var(--bg) 55%, transparent);
-}
-
-.org-sheet .person.on .eco-btn.on {
-  background: var(--green);
-  color: var(--bg);
-}

@@ -374,7 +374,9 @@ fn handle(app: &AppHandle, mut stream: TcpStream, ip: IpAddr, generation: u64) {
         return;
     }
     if req.method == "GET" && (req.path == "/" || req.path == "/index.html") {
-        let page = PAGE.replace("/*TEXTS*/null", &texts().to_string()).replace("__LANG__", if crate::settings::english() { "en" } else { "pt" });
+        let page = PAGE.replace("/*TEXTS*/null", &texts().to_string()).replace("__LANG__", if crate::settings::english() { "en" } else { "pt" })
+            // "Quackblox Dev" on the Dev's page, so the two phones' pages are told apart.
+            .replace("__APP__", crate::variant::CURRENT.app_name());
         // The page runs only its own script, and sends nothing to any other address.
         let csp = "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n";
         return respond(&mut stream, "200 OK", "text/html; charset=utf-8", page.as_bytes(), csp);
@@ -802,7 +804,7 @@ fn multi_off(by_official: bool) -> String {
 
 fn texts() -> serde_json::Value {
     json!({
-        "title": "Quackblox",
+        "title": crate::variant::CURRENT.app_name(),
         "notPaired": tr!("Esse celular não está pareado. No Quackblox do PC, abre Celular e escaneia o QR.", "This phone isn't paired. In Quackblox on the PC, open Phone and scan the QR."),
         "offline": tr!("Sem ligação com o PC. O Quackblox está aberto e com o celular ligado?", "No connection to the PC. Is Quackblox open with the phone on?"),
         "status": tr!("Status", "Status"),

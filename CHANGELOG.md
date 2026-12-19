@@ -7,6 +7,11 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+### Changed
+
+- The main buttons, switches, picked items and keyboard focus are blue, matching the icon; the gold stays in the logo's ribbon. Picked items get a soft blue background with a blue edge instead of a white fill. Quackblox Dev uses the same colours and keeps its </> badge and name.
+- The phone page uses the same blue and says "Quackblox Dev" on the Dev.
+
 ## [1.0.2] - 2026-12-15
 
 ### Changed

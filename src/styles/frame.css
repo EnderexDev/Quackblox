@@ -226,8 +226,8 @@
 }
 
 .multi-pill.wait .dot {
-  background: var(--accent-2);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-2) 22%, transparent);
+  background: var(--warn);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 22%, transparent);
   animation: pulse 1.6s ease-in-out infinite;
 }
 
@@ -246,6 +246,24 @@
    piece; a title would not show on focus). */
 .rail .kit-rail-item {
   position: relative;
+}
+
+/* The page open: soft blue with the icon in blue and a bar on the rail's edge (the kit draws a
+   white square; kit.css stays as copied). */
+.rail .kit-rail-item.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.rail .kit-rail-item.on::before {
+  content: "";
+  position: absolute;
+  left: -11px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
 }
 
 .rail-tip {
