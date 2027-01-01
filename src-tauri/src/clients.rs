@@ -248,6 +248,8 @@ struct Exited {
     #[serde(skip)]
     created: u64,
     #[serde(skip)]
+    ended: u64,
+    #[serde(skip)]
     user: Option<u64>,
     #[serde(skip)]
     join_failed: bool,
@@ -278,6 +280,22 @@ fn kind_of(e: &Exited) -> &'static str {
     }
 }
 
+/// The ends.log line of an account's client that ended with no Quackblox end marked on it.
+fn exit_line(e: &Exited, multi: bool, by_multi: bool) -> String {
+    let by = if by_multi { "junto com o fechamento do multi" } else { "não foi o Quackblox" };
+    let reason = e.reason.map_or("nenhum".to_string(), |r| r.to_string());
+    format!(
+        "pid {} ({}): saiu, {by}; visto como {}, código de saída 0x{:08X}, motivo no log {reason}, aberto por {} s, janela: {}, multi: {}",
+        e.pid,
+        e.name,
+        e.kind,
+        e.code,
+        e.ended.saturating_sub(e.created) / 10_000_000,
+        if e.had_window { "sim" } else { "nunca" },
+        if multi { "ligado" } else { "desligado" },
+    )
+}
+
 fn filetime(f: FILETIME) -> u64 {
     ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64
 }
@@ -302,7 +320,7 @@ fn unix(filetime: u64) -> u64 {
 }
 
 /// Now as a FILETIME, the clock process creation times use.
-fn now_filetime() -> u64 {
+pub fn now_filetime() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| (d.as_nanos() / 100) as u64).unwrap_or(0) + UNIX_TO_FILETIME
 }
 
@@ -473,6 +491,60 @@ fn holders(path: &std::path::Path) -> Option<Vec<u32>> {
     })();
     let _ = unsafe { RmEndSession(session) };
     out
+}
+
+/// Whether a player was started in the tray, from the log it holds open: Some(false) for a game
+/// client still loading, None when no log of its is found yet.
+fn started_in_tray(pid: u32, created: u64) -> Option<bool> {
+    // An answer never changes for a process, and the sweep asks every 5 s while one loads.
+    static KNOWN: Mutex<Option<HashMap<(u32, u64), bool>>> = Mutex::new(None);
+    let key = (pid, created);
+    if let Some(&tray) = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(&key) {
+        return Some(tray);
+    }
+    let created = unix(created);
+    let mut near = vec![];
+    let mut own = None;
+    for (path, start) in crate::logs::recent(Duration::from_secs(120)) {
+        if start + 1 < created {
+            continue;
+        }
+        match holders(&path) {
+            Some(h) if h.contains(&pid) => {
+                own = Some(path);
+                break;
+            }
+            Some(_) => {}
+            None if start <= created + 10 => near.push(path),
+            None => {}
+        }
+    }
+    let Some(path) = own else {
+        // Windows gave no answer: the logs that started right after the process, and only when
+        // they all say the same (a tray player may be born beside a game client). Not remembered.
+        let said: Vec<Option<bool>> = near.iter().map(|p| crate::logs::started_in_tray(p)).collect();
+        return said.first().copied().flatten().filter(|t| said.iter().all(|s| *s == Some(*t)));
+    };
+    let tray = crate::logs::started_in_tray(&path)?;
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    let known = known.get_or_insert_with(HashMap::new);
+    if known.len() >= 64 {
+        known.clear();
+    }
+    known.insert(key, tray);
+    Some(tray)
+}
+
+/// A windowless player whose parent is gone or is another player is a tray one past this age...
+const ORPHAN_AGE: u64 = 30;
+/// ...unless its log does not say it started in the tray: a game client the site opened has a
+/// parent that is gone too, and on a slow PC its window takes longer than 30 s. Ended only past
+/// this age, when it is stuck.
+const LOADING_LIMIT: u64 = 180;
+
+/// Whether such a player, this many seconds old, is ended.
+fn orphan_due(age: u64, tray: Option<bool>) -> bool {
+    age > if tray == Some(true) { ORPHAN_AGE } else { LOADING_LIMIT }
 }
 
 /// The Windows session a process runs in (a second session's player has no window here).
@@ -680,9 +752,9 @@ impl Clients {
     /// with 0xC0000409 and hands the game to it (a fresh tray process opens it as a window of no
     /// account) or loses it (one 20 min old did, 5 launches in a row, the site's way too). Only a
     /// player with no window and of no account counts: one started by a client seen ending,
-    /// before it ended, or one over 30 s old whose parent is gone or is another player. A client
-    /// the site just opened has no window yet either, but its parent (the browser) is still
-    /// running. A player in another Windows session (the auto-click one) shows no window here
+    /// before it ended, or one over 30 s old whose parent is gone or is another player and whose
+    /// log says it started in the tray (orphan_due). A client the site just opened has no window
+    /// yet either, and its parent may be gone: its log tells it apart. A player in another Windows session (the auto-click one) shows no window here
     /// and is left alone. Waits until each one has ended, up to 3 s: the new client must not
     /// find it. Says how many it ended.
     pub fn end_tray_players(&self, when: &str) -> usize {
@@ -708,13 +780,22 @@ impl Clients {
             // Measured 05/11/26: Roblox opens a standby player in the tray next to the client a
             // link starts (both from the same launcher, gone a moment later) and another when a
             // client closes. One of them is left idle beside the game played in the other.
-            let orphan = now.saturating_sub(created) > 30 * 10_000_000 && (!running(parent) || players.contains(&parent));
+            let age = now.saturating_sub(created) / 10_000_000;
+            let alone = !left_by_client && age > ORPHAN_AGE && (!running(parent) || players.contains(&parent));
+            // Its log is looked for only here: the lookup costs more than the checks above.
+            let tray = if alone { started_in_tray(pid, created) } else { None };
+            let orphan = alone && orphan_due(age, tray);
             if (left_by_client || orphan) && unsafe { TerminateProcess(proc.0, 0) }.is_ok() {
                 let gone = unsafe { WaitForSingleObject(proc.0, 3000) } == WAIT_OBJECT_0;
                 ended += 1;
                 let late = if gone { "" } else { ", ainda não tinha saído depois de 3 s" };
                 let rule = if left_by_client { "deixado por um cliente que fechou" } else { "órfão" };
-                let age = now.saturating_sub(created) / 10_000_000;
+                let log_says = match tray {
+                    _ if left_by_client => "",
+                    Some(true) => ", log: nasceu na bandeja",
+                    Some(false) => ", log: cliente de jogo que nunca mostrou janela",
+                    None => ", log não achado",
+                };
                 let parent_is = if players.contains(&parent) {
                     "outro Roblox"
                 } else if running(parent) {
@@ -723,7 +804,7 @@ impl Clients {
                     "fechado"
                 };
                 crate::ends::note(&format!(
-                    "pid {pid}: Roblox sem janela na bandeja, {rule} ({when}); aberto há {age} s, pai {parent} {parent_is}, {} Roblox rodando{late}",
+                    "pid {pid}: Roblox sem janela na bandeja, {rule} ({when}); aberto há {age} s, pai {parent} {parent_is}, {} Roblox rodando{log_says}{late}",
                     players.len()
                 ));
             }
@@ -1010,7 +1091,8 @@ pub fn start(app: &AppHandle) {
                             eco_gone.push(c.pid);
                         }
                         // The real end, not this look's: a pid reused in between must not count.
-                        ended_at.push((c.pid, exit_time(h).unwrap_or_else(now_filetime)));
+                        let ended = exit_time(h).unwrap_or_else(now_filetime);
+                        ended_at.push((c.pid, ended));
                         exited.push(Exited {
                             pid: c.pid,
                             account: c.account.clone(),
@@ -1019,6 +1101,7 @@ pub fn start(app: &AppHandle) {
                             reason: None,
                             kind: "",
                             created: c.created,
+                            ended,
                             user: c.user,
                             join_failed: c.state == State::JoinFailed,
                             killed: c.killed,
@@ -1237,6 +1320,11 @@ pub fn start(app: &AppHandle) {
                 std::thread::spawn(move || {
                     e.reason = crate::logs::of(e.user, unix(e.created), next).and_then(|p| crate::logs::reason_in(&p));
                     e.kind = kind_of(&e);
+                    // Ends Quackblox made have their own line. This one is for a Roblox that
+                    // vanished (taskkill /F leaves the exit code 1): who was told it "closed by itself", and what Windows said.
+                    if !e.killed {
+                        crate::ends::note(&exit_line(&e, crate::multi::active(), e.code == 1 && crate::multi::closed_at(e.ended)));
+                    }
                     // A drop told while the client ran is not told again when its dialog is closed.
                     if !e.told && matches!(e.kind, "dropped" | "crashed") {
                         let fall = crate::vigia::Fall { pid: None, account: e.account.clone(), user: e.user, name: e.name.clone(), game: e.game.clone(), reason: e.reason, kind: e.kind, from: e.from.clone() };
@@ -1721,6 +1809,77 @@ mod tests {
         let held: Vec<u32> = held.into_iter().filter(|p| players.contains(p)).collect();
         assert_eq!(held.len(), 1, "players holding it: {held:?}");
         assert!(holders(std::path::Path::new("C:\\nope\\no.log")).unwrap_or_default().is_empty());
+    }
+
+    #[test]
+    fn a_game_client_still_loading_is_not_a_tray_player() {
+        assert!(!orphan_due(30, Some(true)));
+        assert!(orphan_due(31, Some(true)));
+        // The site's client, 31 s in with no window yet: the one that was ended by mistake.
+        assert!(!orphan_due(31, Some(false)));
+        assert!(!orphan_due(31, None));
+        assert!(orphan_due(181, Some(false)));
+        assert!(orphan_due(181, None));
+    }
+
+    #[test]
+    fn exit_line_says_what_windows_said() {
+        let e = Exited {
+            pid: 7, account: "1".into(), code: 0xC000_0005, had_window: true, reason: None, kind: "crashed", created: 10_000_000, ended: 610_000_000,
+            user: None, join_failed: false, killed: false, told: false, name: "Ana".into(), game: String::new(), from: None,
+        };
+        assert_eq!(
+            exit_line(&e, true, false),
+            "pid 7 (Ana): saiu, não foi o Quackblox; visto como crashed, código de saída 0xC0000005, motivo no log nenhum, aberto por 60 s, janela: sim, multi: ligado"
+        );
+        assert!(exit_line(&e, false, true).contains("junto com o fechamento do multi"));
+    }
+
+    /// The whole sweep on fake players with no window and no parent left, one with the log of a
+    /// tray start and one with a game client's, both past 30 s. Takes 35 s, and needs no Roblox
+    /// open. cargo test the_sweep_spares -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn the_sweep_spares_a_loading_client() {
+        assert!(player_pids().is_empty(), "a Roblox is open: this test would end its tray player");
+        let dir = std::env::temp_dir().join(format!("quackblox-sweep-{}", std::process::id()));
+        let logs = dir.join("Roblox").join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let exe = dir.join(PLAYER_EXE);
+        std::fs::copy(r"C:\Windows\System32\PING.EXE", &exe).unwrap();
+        // Only this test process reads its logs there; put back at the end.
+        let real = std::env::var_os("LOCALAPPDATA").unwrap();
+        unsafe { std::env::set_var("LOCALAPPDATA", &dir) };
+        let fake = |id: &str, state: &str| {
+            use std::io::Write;
+            let before = player_pids();
+            let t = unsafe { windows::Win32::System::SystemInformation::GetSystemTime() };
+            let name = format!("0.751.0.1_{:04}{:02}{:02}T{:02}{:02}{:02}Z_Player_{id}_last.log", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+            let mut log = std::fs::File::create(logs.join(name)).unwrap();
+            writeln!(log, "a\nb\nc\nx userAgent: Roblox/WinInetRobloxApp/0.751.0.1 (GlobalDist; RobloxDirectDownload){state}").unwrap();
+            // The cmd in between ends at once, as the site's launcher does; the player keeps the log open.
+            std::process::Command::new("cmd").args(["/c", "start", "/b", ""]).arg(&exe).args(["-n", "60", "127.0.0.1"]).stdout(log).status().unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            player_pids().into_iter().find(|p| !before.contains(p)).expect("the fake player started")
+        };
+        let tray = fake("TRAY", " AppState/TrayMode");
+        let game = fake("GAME", "");
+        std::thread::sleep(Duration::from_secs(33));
+        let clients = Clients {
+            path: dir.join("clients.json"), list: Mutex::default(), eco: Mutex::default(), rejoin: Mutex::default(), mute: Mutex::default(), restart: Mutex::default(),
+            places: Mutex::default(), mute_used: Default::default(), gone: Mutex::default(), starts: Mutex::default(), last_games: Mutex::default(),
+            sweeping: Default::default(), strays: Mutex::default(), trays: Mutex::default(),
+        };
+        let ended = clients.end_tray_players("teste");
+        let (tray_left, game_left) = (running(tray), running(game));
+        for pid in [tray, game] {
+            if player_pids().contains(&pid) {
+                terminate(pid);
+            }
+        }
+        unsafe { std::env::set_var("LOCALAPPDATA", real) };
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!((ended, tray_left, game_left), (1, false, true), "ended, tray still running, game still running");
     }
 
     #[test]

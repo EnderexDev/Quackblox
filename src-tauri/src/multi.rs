@@ -349,6 +349,15 @@ static STUCK: AtomicBool = AtomicBool::new(false);
 /// Roblox processes ended so far, for a window that loads after the fact.
 static CLOSED: AtomicUsize = AtomicUsize::new(0);
 
+/// The multi's last taskkills, each from before it started to after it returned, as FILETIMEs.
+/// Open ended while it runs: the watcher may see a client end before taskkill returns.
+static CLOSING: std::sync::Mutex<Vec<(u64, u64)>> = std::sync::Mutex::new(vec![]);
+
+/// Whether a process that ended at this FILETIME did while one of them ran.
+pub fn closed_at(ended: u64) -> bool {
+    CLOSING.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|&(from, to)| (from..=to).contains(&ended))
+}
+
 /// Ends every Roblox player process (the window and the one left in the tray after closing it),
 /// and says how many ended.
 fn close_roblox() -> usize {
@@ -362,15 +371,31 @@ fn close_roblox() -> usize {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     // By full path: a bare name is searched in the app's own folder first.
     let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    {
+        let mut closing = CLOSING.lock().unwrap_or_else(|e| e.into_inner());
+        if closing.len() >= 8 {
+            closing.remove(0);
+        }
+        closing.push((crate::clients::now_filetime(), u64::MAX));
+    }
     let out = std::process::Command::new(format!(r"{system}\System32\taskkill.exe"))
         .args(["/F", "/IM", "RobloxPlayerBeta.exe"])
         .creation_flags(CREATE_NO_WINDOW)
         .output();
     let closed = match out {
-        // taskkill prints one line per process ended; the words follow the Windows language.
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).count().max(1),
-        _ => 0,
+        // taskkill prints one line per process ended; the words follow the Windows language. The
+        // ones it could not end go to stderr, and fail the whole call even when others ended.
+        Ok(o) => String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).count().max(o.status.success() as usize),
+        Err(_) => 0,
     };
+    {
+        let mut closing = CLOSING.lock().unwrap_or_else(|e| e.into_inner());
+        if closed == 0 {
+            closing.pop();
+        } else if let Some(last) = closing.last_mut() {
+            last.1 = crate::clients::now_filetime();
+        }
+    }
     if closed > 0 {
         crate::ends::note(&format!("{closed} Roblox: fechados pelo multi, um Roblox segurava a trava (fechar automático ou \"Fechar agora\")"));
     }
@@ -408,6 +433,15 @@ mod tests {
     fn status_says_by_official() {
         let s = super::Status { active: false, stuck: false, closed: 0, by_official: true };
         assert_eq!(serde_json::to_value(&s).unwrap(), serde_json::json!({ "active": false, "stuck": false, "closed": 0, "byOfficial": true }));
+    }
+
+    #[test]
+    fn closed_at_only_inside_the_taskkill() {
+        assert!(!super::closed_at(0));
+        *super::CLOSING.lock().unwrap() = vec![(10, 20), (100, u64::MAX)];
+        assert!(super::closed_at(15) && super::closed_at(150) && !super::closed_at(99));
+        *super::CLOSING.lock().unwrap() = vec![(100, 200)];
+        assert!(super::closed_at(200) && !super::closed_at(201));
     }
 
     #[test]

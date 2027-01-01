@@ -83,6 +83,13 @@ pub fn recent(within: std::time::Duration) -> Vec<(PathBuf, u64)> {
         .collect()
 }
 
+/// Whether the client writing this log was started in the tray: None until its head says.
+pub fn started_in_tray(path: &std::path::Path) -> Option<bool> {
+    let mut t = TrayLog::new(path.to_path_buf(), 0);
+    t.read();
+    t.tray
+}
+
 fn read(path: &PathBuf) -> String {
     // A few hundred KB each (760 KB the largest, 28/10/26), read once per client that ends.
     std::fs::read(path).map(|b| String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())).unwrap_or_default()
