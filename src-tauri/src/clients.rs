@@ -1835,6 +1835,22 @@ mod tests {
         assert!(exit_line(&e, false, true).contains("junto com o fechamento do multi"));
     }
 
+    /// Needs Roblox windows open: each one's log says it is a game client, so the sweep would spare
+    /// it while it loads. cargo test real_clients -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn real_clients_are_not_tray_players() {
+        let shown = shown_players();
+        assert!(!shown.is_empty(), "no Roblox on screen");
+        for pid in shown.into_keys() {
+            let h = Proc(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.unwrap());
+            let (created, _) = times(h.0).unwrap();
+            let (tray, age) = (started_in_tray(pid, created), (now_filetime() - created) / 10_000_000);
+            println!("pid {pid}: {age} s old, started in the tray: {tray:?}");
+            assert_eq!(tray, Some(false), "pid {pid}");
+        }
+    }
+
     /// The whole sweep on fake players with no window and no parent left, one with the log of a
     /// tray start and one with a game client's, both past 30 s. Takes 35 s, and needs no Roblox
     /// open. cargo test the_sweep_spares -- --ignored --nocapture

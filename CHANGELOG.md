@@ -8,10 +8,10 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 ## [Unreleased]
 
 ### Fixed
-- With a Roblox already open, a new one opened from the site on a slow PC could be closed after 30 seconds, before its window showed: Quackblox took it for the Roblox that waits in the tray. Its log now tells the two apart.
+- Com um Roblox já aberto, o Quackblox podia fechar um Roblox novo que demorasse mais de 30 segundos pra mostrar a janela. Agora ele reconhece que o jogo ainda está carregando e espera.
 
 ### Changed
-- `ends.log` also gets a line when an account's Roblox ends without Quackblox closing it: the exit code, how long it was open and whether the multi was on.
+- O `ends.log` agora também registra quando o Roblox de uma conta fecha sem ser pelo Quackblox, com o código de saída e o tempo aberto.
 
 ## [1.0.3] - 2026-12-19
 
