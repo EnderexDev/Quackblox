@@ -29,6 +29,7 @@ mod rig;
 mod roblox;
 mod settings;
 mod setup;
+mod single;
 mod site;
 mod stats;
 mod transfer;

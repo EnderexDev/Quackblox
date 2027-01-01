@@ -7,6 +7,9 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+### Fixed
+- Com um Roblox aberto, um jogo novo clicado no navegador podia não abrir nenhuma janela, clique após clique, até fechar todos os Roblox. Acontecia depois que o Quackblox encerrava o Roblox da bandeja, que nasce quando um jogo fecha: o Roblox continuava mandando os jogos novos pra ele. Agora o Quackblox corrige esse registro.
+
 ## [1.0.4] - 2027-01-01
 
 ### Fixed

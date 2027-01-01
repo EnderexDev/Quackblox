@@ -327,7 +327,7 @@ pub fn now_filetime() -> u64 {
 /// Whether a process with this pid may be running. Only "no such process" reads as gone: a
 /// process Quackblox may not open (access denied) counts as running, and so does a reused pid,
 /// which only ever spares a tray player.
-fn running(pid: u32) -> bool {
+pub fn running(pid: u32) -> bool {
     match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, false, pid) } {
         Ok(h) => exit_code(Proc(h).0).is_none(),
         Err(e) => e.code() != ERROR_INVALID_PARAMETER.to_hresult(),
@@ -444,12 +444,29 @@ fn shown_players() -> HashMap<u32, HWND> {
 /// Whether the process is a Roblox player, with its handle kept open so the pid stays its own.
 fn exe_is_player(pid: u32) -> Option<(Proc, bool)> {
     let h = Proc(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
+    let player = exe_path(h.0)?.file_name().is_some_and(|name| name.eq_ignore_ascii_case(PLAYER_EXE));
+    Some((h, player))
+}
+
+/// The file a process runs.
+fn exe_path(h: HANDLE) -> Option<PathBuf> {
     let mut buf = [0u16; 1024];
     let mut len = buf.len() as u32;
-    unsafe { QueryFullProcessImageNameW(h.0, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len) }.ok()?;
-    let path = String::from_utf16_lossy(&buf[..len as usize]);
-    let player = path.rsplit('\\').next().is_some_and(|name| name.eq_ignore_ascii_case(PLAYER_EXE));
-    Some((h, player))
+    unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len) }.ok()?;
+    Some(PathBuf::from(String::from_utf16_lossy(&buf[..len as usize])))
+}
+
+/// Repairs the record a tray player left behind, whoever ended it (single.rs): looked at on every
+/// pass through the players on screen, since it is only there while one runs.
+fn mend_records(shown: &HashMap<u32, HWND>) {
+    let exes: HashSet<PathBuf> = shown
+        .keys()
+        .filter_map(|&pid| unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok().map(Proc))
+        .filter_map(|h| exe_path(h.0))
+        .collect();
+    for exe in exes {
+        crate::single::mend_noted(&exe);
+    }
 }
 
 /// Every Roblox player process running, opened by Quackblox or not.
@@ -785,8 +802,12 @@ impl Clients {
             // Its log is looked for only here: the lookup costs more than the checks above.
             let tray = if alone { started_in_tray(pid, created) } else { None };
             let orphan = alone && orphan_due(age, tray);
+            let exe = exe_path(proc.0);
             if (left_by_client || orphan) && unsafe { TerminateProcess(proc.0, 0) }.is_ok() {
                 let gone = unsafe { WaitForSingleObject(proc.0, 3000) } == WAIT_OBJECT_0;
+                if let Some(exe) = exe {
+                    crate::single::mend_noted(&exe);
+                }
                 ended += 1;
                 let late = if gone { "" } else { ", ainda não tinha saído depois de 3 s" };
                 let rule = if left_by_client { "deixado por um cliente que fechou" } else { "órfão" };
@@ -1284,6 +1305,7 @@ pub fn start(app: &AppHandle) {
             // (02/12/26), which a 5 s look missed.
             if crate::multi::active() {
                 end_waiting_trays(&app, &clients);
+                mend_records(&shown);
             }
             if !sound.is_empty() && muted_at.elapsed() >= MUTE_EVERY {
                 muted_at = Instant::now();
@@ -1498,13 +1520,18 @@ fn same_server(place: u64, job: &str) -> String {
     format!("https://www.roblox.com/games/start?placeId={place}&gameInstanceId={job}")
 }
 
-/// Ends a process and waits up to 3 s for it to be gone: the next client must not find it.
+/// Ends a process and waits up to 3 s for it to be gone: the next client must not find it, nor
+/// the record it leaves (single.rs).
 fn terminate(pid: u32) -> bool {
-    let Ok(h) = (unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) }).map(Proc) else { return false };
+    let Ok(h) = (unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }).map(Proc) else { return false };
+    let exe = exe_path(h.0);
     if unsafe { TerminateProcess(h.0, 0) }.is_err() {
         return false;
     }
     let _ = unsafe { WaitForSingleObject(h.0, 3000) };
+    if let Some(exe) = exe {
+        crate::single::mend_noted(&exe);
+    }
     true
 }
 
@@ -1851,6 +1878,33 @@ mod tests {
         }
     }
 
+    /// The case of 01/01/27: a tray player ended 0 to 1 s after it started, beside an open
+    /// Roblox that keeps the record alive. The next link must not be sent to it. Needs no Roblox.
+    #[test]
+    fn ending_a_newborn_tray_player_leaves_no_trace_of_it() {
+        let dir = std::env::temp_dir().join(format!("quackblox-newborn-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("newborn.exe");
+        std::fs::copy(r"C:\Windows\System32\PING.EXE", &exe).unwrap();
+        let mut tray = std::process::Command::new(&exe).args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        // The open Roblox's part: the memory stays after the tray player is gone.
+        let record = crate::single::Fake::new(&exe, 0x7FFF_FFF0, tray.id(), true);
+        let before = record.read();
+        let ended = terminate(tray.id());
+        let _ = tray.kill();
+        let _ = tray.wait();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!((before, ended, record.read()), ((tray.id(), true), true, (tray.id(), false)));
+    }
+
+    /// On this PC's real Roblox: the watcher's look, which repairs a record left by a tray player
+    /// that is gone. cargo test mends_the_real_record -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn mends_the_real_record() {
+        mend_records(&shown_players());
+    }
+
     /// The whole sweep on fake players with no window and no parent left, one with the log of a
     /// tray start and one with a game client's, both past 30 s. Takes 35 s, and needs no Roblox
     /// open. cargo test the_sweep_spares -- --ignored --nocapture
@@ -1880,6 +1934,8 @@ mod tests {
         };
         let tray = fake("TRAY", " AppState/TrayMode");
         let game = fake("GAME", "");
+        // The tray one's record, as a real one leaves it (the orphan of 01/01/27 16:23:39).
+        let record = crate::single::Fake::new(&exe_path(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, tray) }.ok().map(Proc).unwrap().0).unwrap(), 0x7FFF_FFF0, tray, true);
         std::thread::sleep(Duration::from_secs(33));
         let clients = Clients {
             path: dir.join("clients.json"), list: Mutex::default(), eco: Mutex::default(), rejoin: Mutex::default(), mute: Mutex::default(), restart: Mutex::default(),
@@ -1896,6 +1952,7 @@ mod tests {
         unsafe { std::env::set_var("LOCALAPPDATA", real) };
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!((ended, tray_left, game_left), (1, false, true), "ended, tray still running, game still running");
+        assert_eq!(record.read(), (tray, false), "the next link is not sent to the tray player that was ended");
     }
 
     #[test]
