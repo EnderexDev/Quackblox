@@ -7,6 +7,8 @@ line under [Unreleased], and `npm run release` turns that section into the versi
 
 ## [Unreleased]
 
+## [1.0.5] - 2027-01-01
+
 ### Fixed
 - Com um Roblox aberto, um jogo novo clicado no navegador podia não abrir nenhuma janela, clique após clique, até fechar todos os Roblox. Acontecia depois que o Quackblox encerrava o Roblox da bandeja, que nasce quando um jogo fecha: o Roblox continuava mandando os jogos novos pra ele. Agora o Quackblox corrige esse registro.
 
@@ -417,7 +419,8 @@ Quackblox stops being a C# tray unlocker and becomes a Tauri app with saved acco
 - **tests:** scripts for the Roblox presence of accounts and for two plays a given gap apart, used to check two different accounts in the same game at once (2 new clients at 3 s and at 10 s).
 - **project:** renamed to Quackblox, with a `build.ps1` for the C# builds before the rewrite, and the Notion structure ids added.
 
-[Unreleased]: https://github.com/EnderexDev/Quackblox/compare/v1.0.4...HEAD
+[Unreleased]: https://github.com/EnderexDev/Quackblox/compare/v1.0.5...HEAD
+[1.0.5]: https://github.com/EnderexDev/Quackblox/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/EnderexDev/Quackblox/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/EnderexDev/Quackblox/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/EnderexDev/Quackblox/compare/v1.0.1...v1.0.2
